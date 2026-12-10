@@ -63,6 +63,21 @@ from .types import (
     UsageRecord,
 )
 
+# 请求级 Runtime 契约。旧类型继续保留，新增类型用于 Session/Turn/Request/Attempt
+# 链路和统一 Usage 归一化。
+from .request_types import (
+    AttemptStatus,
+    LLMOperation,
+    LLMRequestAttempt,
+    LLMRequestRecord,
+    LLMUsage,
+    RequestConfigSnapshot,
+    RequestStatus,
+    UsageSource,
+    calculate_decode_speed,
+    calculate_duration_ms,
+)
+
 # 新增：用量记录持久化
 from .usage_record_store import UsageRecordStore, get_usage_record_store
 
@@ -114,6 +129,17 @@ __all__ = [
     "ProviderInfo",
     "StreamChunk",
     "UsageRecord",
+    # 请求级 Runtime 契约
+    "UsageSource",
+    "RequestStatus",
+    "AttemptStatus",
+    "LLMOperation",
+    "LLMUsage",
+    "RequestConfigSnapshot",
+    "LLMRequestRecord",
+    "LLMRequestAttempt",
+    "calculate_duration_ms",
+    "calculate_decode_speed",
     # 用量记录持久化
     "UsageRecordStore",
     "get_usage_record_store",
