@@ -1,0 +1,127 @@
+# InstructionX LLM 2.0 目标架构
+
+> 状态：目标规范。
+>
+> 本文描述请求级 Runtime、Session、Turn、Usage Analytics 的目标结构。
+> 当前已实现行为仍以 `overview.md`、`api-reference.md` 和代码为准。
+
+## 1. 目标
+
+InstructionX 的 LLM 子系统向插件提供稳定的统一服务，同时把一次用户交互
+中发生的每次实际模型调用完整记录下来。目标结构采用以下层级。
+
+```text
+Session
+└── Turn
+    ├── LLM Request
+    │   ├── Request Attempt 1
+    │   ├── Request Attempt 2
+    │   └── Request Attempt 3
+    ├── Tool Execution
+    └── LLM Request
+```
+
+一条用户消息可能触发多个 LLM Request。工具调用、MCP 调用和重试都不得
+被压缩成一条只代表最终回答的统计记录。
+
+## 2. 逻辑模块
+
+| 模块 | 责任 |
+|---|---|
+| `LLMPluginService` | 插件公共门面，保持 `ILLMService` 兼容 |
+| Provider Registry | Provider 实例、协议、模型目录和能力描述 |
+| Request Runtime | 请求生命周期、流式指标、取消、错误和 Attempt |
+| Protocol Adapter | 协议请求、响应和 Usage 解析 |
+| Session Context | Session、Turn、消息和工具链路关联 |
+| Usage Normalizer | Token、缓存、Reasoning、费用和来源规范化 |
+| Persistence | Session、Message、Request、Attempt 的增量持久化 |
+| Usage Analytics | Session、Turn、Request 的统计查询 |
+
+这些是逻辑职责边界，不要求为每个职责创建一套继承体系。现有
+`LLMProvider`、`ConversationManager`、`UsageRecordStore` 和 Provider 适配器
+继续通过兼容层逐步演进。
+
+## 3. Provider 与 Protocol
+
+Provider ID 是稳定的实例标识。Protocol 描述请求协议，Adapter 描述协议
+实现或厂商特殊行为。
+
+目标协议包括：
+
+- OpenAI Chat Completions
+- OpenAI Responses
+- Anthropic Messages
+- Gemini API
+- Native
+
+DeepSeek、SiliconFlow、OpenRouter 和企业内部网关等兼容同一协议的服务，
+优先共享协议 Adapter。Ollama、MiniMax 等具有特殊端点或特殊响应语义的
+服务，可以保留 Native Adapter。
+
+## 4. 请求快照
+
+请求开始时捕获不可变的 `RequestConfigSnapshot`，至少包含：
+
+- Provider ID
+- Protocol
+- Adapter
+- Model ID
+- Base URL
+- 配置版本
+- 模型能力和上下文配置
+- 定价快照
+- 凭据引用或不可逆指纹
+
+API Key 不写入请求记录。配置发生变化时，新请求使用新快照，已经开始的
+请求继续使用原快照。
+
+## 5. 兼容策略
+
+以下类型和接口继续保留：
+
+- `ILLMService`
+- `LLMPluginService`
+- `Conversation`
+- `UsageInfo`
+- `UsageRecord`
+- `CacheInfo`
+- `LLMProvider`
+
+新请求级类型通过兼容转换连接旧类型。旧 `Conversation` 作为插件可见的
+会话视图，内部逐步增加 Session、Turn 和 Request 关联。
+
+## 6. 持久化方向
+
+逻辑实体包括：
+
+- `llm_sessions`
+- `llm_messages`
+- `llm_requests`
+- `llm_request_attempts`
+
+当前项目的 Conversation 和 Usage 数据库先采用增量迁移。物理数据库合并
+需要在新查询 API 稳定后单独评估。旧数据不被重新解释为缺失的精细 Usage。
+
+## 7. 实施顺序
+
+1. 冻结公共接口和旧数据兼容边界。
+2. 建立 `LLMUsage`、`LLMRequestRecord` 和 `LLMRequestAttempt`。
+3. 接入同步、异步和流式 Request Runtime。
+4. 统一 Provider Usage、缓存和费用来源。
+5. 持久化 Request 和 Attempt。
+6. 建立 Session、Turn 和工具调用关联。
+7. 提供 Analytics 查询接口。
+8. 在现有 UsagePanel 上增加三级统计。
+9. 增加协议 Adapter 和 Custom Provider 能力。
+
+## 8. 验收原则
+
+- 每次真实模型调用都有 Request ID。
+- 每次实际发送尝试都有 Attempt ID。
+- 失败、取消、无 Usage 和流式中断都保留记录。
+- `None` 表示未知，`0` 表示明确为零。
+- Reasoning Token 不重复计入 Output Token 之外。
+- 缓存数据不可用时展示 `N/A`。
+- 历史费用依赖请求时的定价快照。
+- 进行中的请求不受 Provider 配置替换影响。
+- 旧插件公共接口和旧历史数据继续可用。
