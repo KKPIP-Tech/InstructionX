@@ -4,6 +4,18 @@
 
 ---
 
+## 当前文档基线
+
+本文档集按以下源码状态核对。框架版本来自 `core/version.py` 的 `VERSION`，UIKit 版本来自 `ui/InstructionX_UIKit/__init__.py`，Setup 基础版本来自 `setup/src/version.rs`。
+
+| 项目 | 当前值 |
+|------|--------|
+| 框架版本 | `1.1.4`（Alpha） |
+| UIKit 版本 | `alpha-v1.0.4` |
+| Setup 基础版本 | `20261114-01` |
+| 上次提交基线 | `dev` 分支，commit `4804666` |
+| 适用范围 | 当前源码与 `test` 分支测试套件，历史计划以文档状态标记为准 |
+
 ## 文档导航
 
 本文档为 InstructionX 项目提供完整的技术参考，包含架构设计、模块详解和 API 参考。
@@ -38,7 +50,8 @@ docs/
 │   ├── i18n/                              # 多语言子系统
 │   ├── llm-provider/                      # LLM 架构、API 与配置
 │   ├── mcp/                               # MCP Server / Client
-│   └── observability/                     # 可观测性与框架事件
+│   ├── observability/                     # 可观测性与框架事件
+│   └── runtime/                            # 生命周期、更新、凭据、进程宿主专项索引
 │
 ├── api/
 │   └── full-reference.md                  # 核心 API 索引
@@ -99,15 +112,16 @@ docs/
 15. **[LLM 集成指南](plugins/llm-integration-guide.md)** - 在插件中使用 LLM 服务
 16. **[多语言子系统概述](core/i18n/overview.md)** - i18n 取词、语言切换与插件语言包
 17. **[可观测性与框架事件](core/observability/overview.md)** - 健康、指标与关联上下文
-18. **[主窗口](ui/main-window.md)** - 界面组件详解
-19. **[原生 Setup / TUI](tui-setup.md)** - 安装、维护与发布验证
-20. **[可靠性部署与回滚](architecture/foundation-deployment-guide.md)** - 部署灰度与验收边界
-21. **[API 完整参考](api/full-reference.md)** - 所有 API 索引
+18. **[运行时专项索引](core/runtime/overview.md)** - 应用关闭、框架更新、GitHub 凭据、插件宿主与外部 watchdog
+19. **[主窗口](ui/main-window.md)** - 界面组件详解
+20. **[原生 Setup / TUI](tui-setup.md)** - 安装、维护与发布验证
+21. **[可靠性部署与回滚](architecture/foundation-deployment-guide.md)** - 部署灰度与验收边界
+22. **[API 完整参考](api/full-reference.md)** - 所有 API 索引
 
 ### 插件参考
 
-22. **[插件文档](plugins/index.md)** - 所有插件总览
-23. **[第三方插件](plugins/thirdparty-plugins.md)** - 第三方插件说明
+23. **[插件文档](plugins/index.md)** - 所有插件总览
+24. **[第三方插件](plugins/thirdparty-plugins.md)** - 第三方插件说明
 
 ---
 
@@ -229,9 +243,22 @@ mcp_manager = get_mcp_manager()
 - [日志工具](utils/logging-tools.md)
 - [UIKit 主题系统](utils/uikit-theme.md)
 - [完整 API 参考](api/full-reference.md)
+- [运行时专项索引](core/runtime/overview.md)
 
 ---
 
 ## 版本
 
-本文档对应 InstructionX 项目最新版本。
+本文档集的版本基线见上方“当前文档基线”。更新框架版本、UIKit 版本、Setup 基础版本或核心运行时契约时，必须同步核对本页和对应专项文档。
+
+## 文档维护验收标准
+
+每次框架级文档维护完成前，必须满足以下条件。
+
+- 版本、依赖和运行时行为与 `core/version.py`、`pyproject.toml`、`requirements.txt`、UIKit 源码和 Setup 源码一致。
+- 维护中的文档不得继续使用已经删除的 UIKit GL 预热、旧 GL 双视口或强制 OpenGL 作为当前设计描述。历史计划必须保留明确的历史状态标记。
+- 英文、法文、俄文 README 的 MCP、Setup、插件仓库结构和依赖说明必须与中文 README 及专项文档表达相同的行为边界。
+- 插件仓库规范必须同时说明新仓库形态和安装器对历史扁平格式的兼容行为，不能把两者写成互相冲突的发布要求。
+- `docs/README.md` 的目录、学习路径和相关文档链接必须全部可解析，新增专项模块必须加入索引。
+- 必须运行本分支适用的 pytest、i18n 完整性检查、UIKit 同步检查和 Markdown 本地链接检查。未在当前分支执行的 test 分支门禁必须标为 `NOT_RUN`，不得写成通过。
+- 工作区不得因文档维护改动 `plugin/` 或 `custom_plugin/`，提交前必须逐项检查 `git diff` 和 `git status`。

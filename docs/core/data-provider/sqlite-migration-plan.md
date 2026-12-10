@@ -1,4 +1,6 @@
-# DataProvider JSON → SQLite 迁移计划
+# DataProvider JSON → SQLite 迁移实施记录
+
+> **文档状态**：历史实施记录，不是当前实现规范。SQLite 迁移已经完成，当前行为、错误语义、schema 版本和恢复策略以 [`DataProvider 概述`](overview.md)、[`DataProvider API 参考`](api-reference.md) 和源码为准。本记录保留迁移前后的设计决策、兼容性约束和验证过程。
 
 > 将 `DataProvider` 的持久化后端从 `data/data.json` 迁移到 SQLite，在保持所有插件接口调用方式不变、功能语义等价的前提下，解决数万行数据场景下的性能瓶颈。本次迁移同时会修复旧实现中返回值浅拷贝可能导致的缓存污染风险，因此返回值将为独立深拷贝——这属于兼容性安全增强，不影响插件正常业务逻辑。
 
@@ -8,7 +10,7 @@
 
 ### 1.1 用户原始需求
 
-- `DataProvider` 当前使用 JSON 文件存储插件数据。
+- 迁移前的 `DataProvider` 使用 JSON 文件存储插件数据。本条目描述迁移前基线。
 - 当数据量达到数万行时，全量序列化/反序列化 + 原子写入带来显著性能开销。
 - 要求：**在确保当前 `DataProvider` 所有给插件使用的接口调用方法不变的情况下，将后端从 JSON 迁移到 SQLite 数据库**。
 - 要求：**所有功能和现在的功能完全一致**。
@@ -1353,17 +1355,17 @@ SQLite 迁移解决了“全量文件读写”问题，但单次 `get_plugin_dat
 
 ---
 
-## 9. 测试策略
+## 9. 历史测试策略与实施记录
 
-### 9.1 现有测试状态
+### 9.1 迁移阶段测试状态
 
 | 文件/目录 | 实际状态 | 说明 |
 |-----------|----------|------|
-| `test/core/data/` | 仅存在 `__pycache__` 目录 | 源码文件缺失 |
-| `test/core/data/test_data_provider.py` | **不存在** | `__pycache__` 中残留 `test_data_provider.cpython-314-pytest-9.0.3.pyc`，说明历史上可能短暂存在过，但当前源码已删除 |
+| `test/core/data/` | 迁移阶段的历史状态 | 本表记录编写迁移计划时的工作区，不代表当前分支 |
+| `test/core/data/test_data_provider.py` | 迁移阶段尚未建立 | 当前测试文件和测试结果以仓库现状为准 |
 | `core/data/data_provider.py` 的 `__main__` 演示 | 存在 | 可作为 JSON 模式基线运行 |
 
-**结论**：当前无 `DataProvider` 本身的单元测试。本次迁移需要从零建立 `test/core/data/test_data_provider.py`，并覆盖 JSON 后端开关、SQLite 后端、迁移、schema 版本、序列化兼容性等全部场景。
+**结论**：这是迁移阶段的测试计划结论。迁移完成后的测试状态不在本节维护。
 
 ### 9.2 新增测试：`test/core/data/test_data_provider.py`
 
@@ -1902,9 +1904,9 @@ SQLite 迁移解决了“全量文件读写”问题，但单次 `get_plugin_dat
 - 所有 Markdown 代码块围栏配对正确，无未闭合块。
 - 公共接口签名、导入路径、异常语义、Pub/Sub 语义、单例行为、资源路径与第 2 节兼容性目标一致。
 
-**遗留待实现项**：
-- `core/data/sqlite_backend.py`、`core/data/schema_migrations.py`、`test/core/data/test_data_provider.py` 仍为占位文件，按第 11 节分阶段计划实施。
-- 第 12 节"文档更新清单"中的 checkbox 待迁移实施阶段逐项勾选。
+**迁移阶段遗留项**：
+- 本段记录迁移阶段的占位状态，不能用于判断当前文件是否已经实现。
+- 当前实现和验证结果以 `docs/core/data-provider/overview.md`、`test/core/data/test_data_provider.py` 和 CI 结果为准。
 
 ### 14.2 本轮补充完善记录
 

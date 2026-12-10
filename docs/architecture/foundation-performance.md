@@ -40,7 +40,7 @@ Task 10 曾让 `refresh_all_models()` 复用 ProviderSupervisor 并行刷新并�
 
 ## 4. 未修改项
 
-常规 SQLite、事件和纯算法图表指标均在 SLO 内，没有 profile 证明 UIKit 需要改动，因此继续使用既有环形缓冲、帧合并、采样金字塔和 GL/软件回退，不做盲目调参。
+常规 SQLite、事件和纯算法图表指标均在 SLO 内。UIKit 当前真实窗口默认使用直接 Canvas + QRhi，显式 RHI 快照和 raster 仅作为回退或参考路径。环形缓冲、帧合并和采样金字塔继续用于数据处理，当前渲染架构不再采用旧 GL 双视口模型。
 
 ## 5. 正确性与完整比较结论
 

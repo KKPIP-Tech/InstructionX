@@ -13,8 +13,8 @@
 （本地包识别逻辑独立在 `core/plugin/package_discovery.py`，纯文件系统实现、可单测）
 
 **核心功能**:
-- 支持单插件仓库（仓库根目录有 `IXPlugin.json`）
-- 支持多插件仓库（仓库根目录有 `IXRepo.json`）
+- 支持新仓库形态（根目录有 `IXRepo.json`，每个插件位于一级子目录并包含 `IXPlugin.json`，单插件仓库也适用）
+- 兼容历史扁平单插件仓库（仓库根目录直接有 `IXPlugin.json`）
 - **本地插件包自动识别**：自动判断 zip 是单插件还是插件集，适配 GitHub 下载的仓库压缩包
   （`repo-<branch>/`）、用户二次打包、`__MACOSX` 等任意层嵌套；插件集可勾选后**一次装完**
 - 自动判定安装目录（KKPIP-Tech → plugin/，其他 → custom_plugin/）
@@ -26,7 +26,7 @@
 
 ### 2.1 IXPlugin.json（单个插件描述）
 
-适用于单插件仓库，放在仓库根目录。
+新仓库中，`IXPlugin.json` 放在插件一级子目录根部。安装器兼容历史单插件仓库将其直接放在仓库根目录的形式。
 
 ```json
 {
@@ -62,9 +62,9 @@
 
 > **当前实现说明**：上表 `id`（`^[a-zA-Z0-9_-]+$`）与 `version`（`^(release|pre-release|beta|alpha|internal)\.\d+\.\d+\.\d+$`）约束由 `core/plugin/package_discovery.py` 的 `validate_descriptor()` 做**代码级正则硬校验**；安装器的 `GitHubPluginInstaller.validate_descriptor()` 直接委托同一实现（本地包识别与安装校验共用一套规则，避免两处分叉）。格式不符会被拒绝安装；在**本地插件集**场景下仅该插件标记为不可安装，不影响其余插件。
 
-### 2.2 IXRepo.json（多插件仓库索引）
+### 2.2 IXRepo.json（仓库索引）
 
-适用于多插件仓库，放在仓库根目录。
+放在仓库根目录。单插件仓库也使用该索引，`plugins` 数组只包含一个插件条目。
 
 ```json
 {
