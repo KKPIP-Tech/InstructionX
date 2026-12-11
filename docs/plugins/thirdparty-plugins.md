@@ -8,7 +8,7 @@
 
 InstructionX 支持第三方插件。第三方插件通过 **GitHub 插件安装器** 安装，安装到 `custom_plugin/` 目录。
 
-任何包含 `IXPlugin.json` 或 `IXRepo.json` 的 GitHub 仓库（非 `KKPIP-Tech` 组织）都可以作为第三方插件安装源。
+任何包含有效 `IXRepo.json` 或兼容历史扁平格式的 `IXPlugin.json` 的 GitHub 仓库（非 `KKPIP-Tech` 组织）都可以作为第三方插件安装源。新仓库应使用根 `IXRepo.json` 和一级插件子目录。
 
 ---
 
@@ -27,8 +27,8 @@ InstructionX 支持第三方插件。第三方插件通过 **GitHub 插件安装
 
 第三方插件仓库需要包含有效的插件描述文件：
 
-- `IXPlugin.json` — 单插件仓库描述文件
-- `IXRepo.json` — 多插件仓库索引文件
+- `IXPlugin.json` — 插件子目录描述文件，历史扁平单插件仓库也可放在仓库根目录
+- `IXRepo.json` — 仓库索引文件，单插件和多插件仓库均可使用
 
 描述文件格式详见 [GitHub 插件安装器](../core/plugin-system/plugin-installer.md)。
 

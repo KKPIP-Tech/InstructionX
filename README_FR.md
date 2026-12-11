@@ -52,7 +52,7 @@ Le framework n'intègre aucune fonctionnalité métier : toutes les capacités s
 
 ### Prise en charge bidirectionnelle du protocole MCP
 
-- **Serveur MCP** : expose automatiquement toutes les API des plugins comme outils MCP via les transports stdio et HTTP, avec authentification Bearer optionnelle ; les clients MCP tels que Claude Code peuvent invoquer directement les capacités des plugins
+- **Serveur MCP** : synchronise automatiquement comme outils MCP les API déclarées par `service_api` via les transports stdio et HTTP ; l'authentification Bearer est facultative en boucle locale et obligatoire pour les écouteurs HTTP hors boucle locale
 - **Client MCP** : se connecte à des serveurs MCP externes et enregistre leurs outils dans le ToolRegistry local, à disposition du LLM
 - **Pont bidirectionnel** : MCPBridge synchronise automatiquement le registre d'API des plugins avec le serveur MCP
 
@@ -87,7 +87,7 @@ Le framework n'intègre aucune fonctionnalité métier : toutes les capacités s
 
 **Double-cliquez** sur `setup.bat` (Windows) ou `setup.command` (macOS).
 
-L'assistant est un **script natif** (Windows : PowerShell 5.1 ; macOS : le bash intégré au système) et n'exige
+Le lanceur est un petit script PowerShell ou Bash qui démarre le binaire Setup fourni, écrit en Rust avec Ratatui et Crossterm. Il n'exige
 **ni Python ni aucun paquet tiers** — il fonctionne donc également sur une machine totalement dépourvue de Python :
 
 ```powershell
@@ -180,7 +180,7 @@ Un dépôt de plugin décrit chaque plugin via `IXPlugin.json`, dont les champs 
 }
 ```
 
-Les dépôts multiplugins exigent en outre un fichier d'index `IXRepo.json`.
+Les nouveaux dépôts de plugins utilisent un index racine `IXRepo.json`, y compris lorsqu'ils ne contiennent qu'un seul plugin. Chaque plugin se trouve dans un sous-répertoire de premier niveau avec son propre `IXPlugin.json`. L'installateur continue de lire l'ancien format aplati avec un `IXPlugin.json` à la racine pour assurer la compatibilité.
 
 ### Services du framework accessibles aux plugins
 
@@ -223,7 +223,7 @@ class MyPlugin(IPlugin):
 
 ### Plugins d'exemple
 
-Le répertoire `plugin/` fournit des exemples de référence pour le développement local : [framework-api-demo](plugin/framework-api-demo) (démonstrations des API cœur du framework : persistance des données, tâches d'arrière-plan, LLM, MCP, appels inter-plugins), [ui-demo](plugin/ui-demo) et [blueprint-opencv](plugin/blueprint-opencv). Voir l'[index des plugins](docs/plugins/index.md) pour plus de détails.
+Le répertoire `plugin/` peut contenir des plugins de référence locaux, comme [ui-demo](plugin/ui-demo). D'autres exemples peuvent être installés depuis leurs dépôts de plugins. Voir l'[index des plugins](docs/plugins/index.md) pour plus de détails.
 
 ### Documentation de développement de plugins
 
@@ -314,8 +314,8 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 |-------------|------|---------|
 | Python | Langage de programmation | >= 3.14 |
 | PySide6 | Framework Qt GUI | >= 6.12.0 |
-| mcp | Protocole MCP (FastMCP) | >= 1.28.1, < 2 |
-| requests / aiohttp | HTTP / HTTP asynchrone | >= 2.32 / >= 3.11 |
+| mcp | Protocole MCP (FastMCP) | >= 1.30.0, < 2 |
+| requests / aiohttp | HTTP / HTTP asynchrone | >= 2.32 / >= 3.14.5 |
 | orjson | Sérialisation JSON haute performance | >= 3.11.0, < 4 |
 | matplotlib | Statistiques d'utilisation et rendu de formules LaTeX du MarkdownView d'UIKit | >= 3.11.1 |
 | packaging | Vérification des versions de dépendances des plugins | >= 23.0 |

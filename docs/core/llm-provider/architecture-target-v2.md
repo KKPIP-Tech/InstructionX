@@ -1,9 +1,9 @@
 # InstructionX LLM 2.0 目标架构
 
-> 状态：目标规范。
+> 状态：分阶段实施中。P1 契约层和 P2 Request Runtime 已落地，Session/Turn、Analytics 和 UI 仍按后续阶段实施。
 >
-> 本文描述请求级 Runtime、Session、Turn、Usage Analytics 的目标结构。
-> 当前已实现行为仍以 `overview.md`、`api-reference.md` 和代码为准。
+> 本文描述请求级 Runtime、Session、Turn、Usage Analytics 的目标结构，并标注
+> 已经落地的运行时边界。当前已实现行为仍以代码和对应 API 文档为准。
 
 ## 1. 目标
 
@@ -30,11 +30,11 @@ Session
 |---|---|
 | `LLMPluginService` | 插件公共门面，保持 `ILLMService` 兼容 |
 | Provider Registry | Provider 实例、协议、模型目录和能力描述 |
-| Request Runtime | 请求生命周期、流式指标、取消、错误和 Attempt |
+| Request Runtime | `core/llm/request_runtime.py` 负责请求生命周期、流式指标、取消、错误和 Attempt |
 | Protocol Adapter | 协议请求、响应和 Usage 解析 |
 | Session Context | Session、Turn、消息和工具链路关联 |
 | Usage Normalizer | Token、缓存、Reasoning、费用和来源规范化 |
-| Persistence | Session、Message、Request、Attempt 的增量持久化 |
+| Persistence | `core/llm/request_record_store.py` 以独立 SQLite WAL 数据库增量持久化 Request 和 Attempt |
 | Usage Analytics | Session、Turn、Request 的统计查询 |
 
 这些是逻辑职责边界，不要求为每个职责创建一套继承体系。现有
@@ -99,16 +99,17 @@ API Key 不写入请求记录。配置发生变化时，新请求使用新快照
 - `llm_requests`
 - `llm_request_attempts`
 
-当前项目的 Conversation 和 Usage 数据库先采用增量迁移。物理数据库合并
-需要在新查询 API 稳定后单独评估。旧数据不被重新解释为缺失的精细 Usage。
+当前项目的 Conversation 和 Usage 数据库继续保持原有格式，Request 和 Attempt
+使用独立的 `data/llm_requests.db`。数据库首次启动自动创建 schema v1，后续
+schema 变更必须新增迁移。旧数据不被重新解释为缺失的精细 Usage。
 
 ## 7. 实施顺序
 
 1. 冻结公共接口和旧数据兼容边界。
 2. 建立 `LLMUsage`、`LLMRequestRecord` 和 `LLMRequestAttempt`。
-3. 接入同步、异步和流式 Request Runtime。
-4. 统一 Provider Usage、缓存和费用来源。
-5. 持久化 Request 和 Attempt。
+3. 接入同步、异步和流式 Request Runtime（已完成 P2）。
+4. 持久化 Request 和 Attempt（已完成 P2，查询 API 仍在完善）。
+5. 统一 Provider Usage、缓存和费用来源。
 6. 建立 Session、Turn 和工具调用关联。
 7. 提供 Analytics 查询接口。
 8. 在现有 UsagePanel 上增加三级统计。
@@ -125,3 +126,8 @@ API Key 不写入请求记录。配置发生变化时，新请求使用新快照
 - 历史费用依赖请求时的定价快照。
 - 进行中的请求不受 Provider 配置替换影响。
 - 旧插件公共接口和旧历史数据继续可用。
+
+P2 当前入口覆盖 `LLMProvider.chat`、`stream_chat`、`embed`、`async_chat`、
+`async_stream_chat` 和 `async_embed`。同步/异步 BaseProvider 的重试回调会为
+重试创建新的本地 Attempt，远端 request ID 仍可保持同一逻辑请求关联。旧的
+`UsageRecordStore` 写入路径继续保留，用于兼容既有用量面板和插件调用。

@@ -28,6 +28,7 @@ Classes:
 """
 
 from typing import Dict, Any, Optional, List, Union, AsyncIterator
+from uuid import uuid4
 
 import requests
 
@@ -366,10 +367,20 @@ class OpenAIProvider(BaseProvider):
         与基类实现的区别在于对流式 tool_calls 增量按 index 聚合，
         末块返回完整的 tool_calls 列表。
         """
+        request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
+        request_timeout = kwargs.pop("request_timeout", None)
         payload = self._prepare_chat_payload(
             messages, model, temperature, max_tokens, stream=True, **kwargs
         )
-        stream = self._make_stream_request(self._chat_endpoint, payload, callback)
+        stream = self._make_stream_request(
+            self._chat_endpoint,
+            payload,
+            callback,
+            request_timeout=request_timeout,
+            request_id=request_id,
+            attempt_callback=attempt_callback,
+        )
         return self._stream_with_tool_call_aggregation(stream)
 
     # ==================== 异步 API ====================
@@ -387,10 +398,19 @@ class OpenAIProvider(BaseProvider):
         与基类实现的区别在于对流式 tool_calls 增量按 index 聚合，
         末块返回完整的 tool_calls 列表。
         """
+        request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
+        request_timeout = kwargs.pop("request_timeout", None)
         payload = self._prepare_chat_payload(
             messages, model, temperature, max_tokens, stream=True, **kwargs
         )
-        stream = self._make_async_stream_request(self._chat_endpoint, payload)
+        stream = self._make_async_stream_request(
+            self._chat_endpoint,
+            payload,
+            request_timeout=request_timeout,
+            request_id=request_id,
+            attempt_callback=attempt_callback,
+        )
         async for chunk in self._astream_with_tool_call_aggregation(stream):
             yield chunk
 

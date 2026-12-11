@@ -52,7 +52,7 @@ The framework itself ships no business functionality: every capability is plugge
 
 ### Bidirectional MCP Protocol Support
 
-- **MCP Server**: Automatically exposes all plugin APIs as MCP tools over stdio and HTTP transport, with optional Bearer authentication; MCP clients such as Claude Code can invoke plugin capabilities directly
+- **MCP Server**: Automatically synchronizes APIs declared through plugin `service_api` as MCP tools over stdio and HTTP; Bearer authentication is optional on loopback and required for non-loopback HTTP listeners
 - **MCP Client**: Connects to external MCP Servers and registers their tools into the local ToolRegistry for LLM invocation
 - **Bidirectional Bridge**: MCPBridge automatically synchronizes the plugin API registry with the MCP Server
 
@@ -87,7 +87,7 @@ The framework itself ships no business functionality: every capability is plugge
 
 **Double-click** `setup.bat` (Windows) or `setup.command` (macOS).
 
-The wizard is a **native script** (Windows: PowerShell 5.1; macOS: the built-in bash) and needs
+The launcher is a thin PowerShell or Bash wrapper that starts the bundled Rust + Ratatui + Crossterm Setup binary. It needs
 **neither Python nor any third-party package** — so it also works on a machine that has no Python at all:
 
 ```powershell
@@ -184,7 +184,7 @@ A plugin repository describes each plugin via `IXPlugin.json`, where `name` and 
 }
 ```
 
-Multi-plugin repositories additionally require an `IXRepo.json` index file.
+New plugin repositories use a root `IXRepo.json` index, including repositories that contain one plugin. Each plugin lives in a first-level subdirectory with its own `IXPlugin.json`. The installer still reads the legacy flattened single-plugin layout with a root `IXPlugin.json` for compatibility.
 
 ### Framework Services Available to Plugins
 
@@ -227,7 +227,7 @@ class MyPlugin(IPlugin):
 
 ### Sample Plugins
 
-The `plugin/` directory provides reference samples for local development: [framework-api-demo](plugin/framework-api-demo) (framework core API demos: data persistence, background tasks, LLM, MCP, cross-plugin calls), [ui-demo](plugin/ui-demo), and [blueprint-opencv](plugin/blueprint-opencv). See the [plugin index](docs/plugins/index.md) for details.
+The `plugin/` directory may contain local reference plugins such as [ui-demo](plugin/ui-demo). Other examples can be installed from their plugin repositories. See the [plugin index](docs/plugins/index.md) for details.
 
 ### Plugin Development Documentation
 
@@ -318,8 +318,8 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 |------------|---------|---------|
 | Python | Programming language | >= 3.14 |
 | PySide6 | Qt GUI framework | >= 6.12.0 |
-| mcp | MCP protocol (FastMCP) | >= 1.28.1, < 2 |
-| requests / aiohttp | HTTP / async HTTP | >= 2.32 / >= 3.11 |
+| mcp | MCP protocol (FastMCP) | >= 1.30.0, < 2 |
+| requests / aiohttp | HTTP / async HTTP | >= 2.32 / >= 3.14.5 |
 | orjson | High-performance JSON serialization | >= 3.11.0, < 4 |
 | matplotlib | Usage statistics and UIKit MarkdownView LaTeX formula rendering | >= 3.11.1 |
 | packaging | Plugin dependency version checking | >= 23.0 |

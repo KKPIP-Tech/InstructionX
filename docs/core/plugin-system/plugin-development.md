@@ -492,9 +492,9 @@ class TextFormattingPlugin(IPlugin):
 
 如果要将插件发布到 GitHub 供他人通过「从 GitHub 安装插件」功能安装，需要在仓库中包含描述文件。描述文件名**大小写敏感**，必须为 `IXPlugin.json` / `IXRepo.json`。
 
-### 4.1 IXPlugin.json 逐字段使用规范（单插件仓库）
+### 4.1 IXPlugin.json 逐字段使用规范（插件子目录）
 
-在仓库根目录创建 `IXPlugin.json`：
+新插件仓库采用根 `IXRepo.json` 加一级插件子目录的结构。单插件仓库也只包含一个插件子目录，并在该子目录根部创建 `IXPlugin.json`。安装器仍兼容历史的扁平单插件仓库格式，即仓库根目录直接放置 `IXPlugin.json`。
 
 ```json
 {
@@ -528,9 +528,9 @@ class TextFormattingPlugin(IPlugin):
 
 **框架兼容性验证声明（开发者必填）**：新开发、更新和发布的插件必须提供该字段，且只填写确实测试过的框架版本，不要编造未来版本。安装、重装、升级和降级会展示该列表并与当前 `APP_VERSION` 精确比较。缺少字段、当前版本未列入或声明非法时，界面会明确提示“兼容性未经验证，继续安装不能得到兼容保证”，但允许用户主动选择“仍然安装”。框架对缺字段的读取容错只用于兼容既有旧插件，不表示新插件可以省略；该声明不会在启动时自动禁用插件。
 
-### 4.2 IXRepo.json 使用规范（多插件仓库）
+### 4.2 IXRepo.json 使用规范（新仓库形态）
 
-在仓库根目录创建 `IXRepo.json` 作为索引，每个插件子目录内创建独立的 `IXPlugin.json`：
+在仓库根目录创建 `IXRepo.json` 作为索引。单插件仓库的 `plugins` 数组包含一个条目，多插件仓库包含多个条目。每个插件子目录内创建独立的 `IXPlugin.json`：
 
 ```
 multi-plugin-repo/
@@ -563,10 +563,7 @@ multi-plugin-repo/
 
 每个子目录必须有自己独立的 IXPlugin.json，IXRepo.json 仅作为索引，不能替代子目录描述文件。
 
-> **本地安装兼容性**：用户下载仓库 zip 后可直接用「安装本地插件包」安装——即使**没有** `IXRepo.json`，
-> 框架也会递归扫描出全部含 `IXPlugin.json` 的子目录并识别为插件集（见
-> [插件安装器 §4.7](plugin-installer.md)）。但仍**强烈建议提供** `IXRepo.json`：它决定安装列表的
-> 顺序与默认勾选（索引声明项默认勾选，未声明项默认不勾选并标注提示），可避免把示例/工具目录误装。
+> **兼容旧格式**：用户下载仓库 zip 后可直接用「安装本地插件包」安装。没有 `IXRepo.json` 时，安装器可以递归扫描 `IXPlugin.json` 并识别插件集（见[插件安装器 §4.7](plugin-installer.md)）。发布新仓库仍应提供根 `IXRepo.json`，以固定安装列表和顺序，避免把示例或工具目录误装。
 
 ### 4.3 常见误用清单
 
@@ -837,5 +834,6 @@ print("结果:", result)
 - [后台任务概述](../background-task/overview.md)
 - [后台任务 API 参考](../background-task/api-reference.md)
 - [MCP 协议模块概述](../mcp/overview.md)
+- [可观测性与框架事件](../observability/overview.md)（`PluginServices.observability` 健康、指标与关联上下文）
 - [UIKit 主题系统](../../utils/uikit-theme.md)
 - [LLM 集成指南](../../plugins/llm-integration-guide.md)

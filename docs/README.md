@@ -4,6 +4,18 @@
 
 ---
 
+## 当前文档基线
+
+本文档集按以下源码状态核对。框架版本来自 `core/version.py` 的 `VERSION`，UIKit 版本来自 `ui/InstructionX_UIKit/__init__.py`，Setup 基础版本来自 `setup/src/version.rs`。
+
+| 项目 | 当前值 |
+|------|--------|
+| 框架版本 | `1.1.4`（Alpha） |
+| UIKit 版本 | `alpha-v1.0.4` |
+| Setup 基础版本 | `20261114-01` |
+| 上次提交基线 | `dev` 分支，commit `4804666` |
+| 适用范围 | 当前源码与 `test` 分支测试套件，历史计划以文档状态标记为准 |
+
 ## 文档导航
 
 本文档为 InstructionX 项目提供完整的技术参考，包含架构设计、模块详解和 API 参考。
@@ -14,80 +26,59 @@
 
 ```
 docs/
-├── README.md                         # 本文档 - 文档索引和导航
+├── README.md                              # 文档索引与导航
+├── tui-setup.md                           # 原生 Setup 安装、维护与验证
 │
-├── architecture/                     # 架构文档
-│   ├── overview.md                       # 系统架构概述
-│   ├── module-dependencies.md            # 模块依赖关系
-│   ├── full-analysis.md                  # 完整架构分析
-│   └── instructionx-architecture.md      # 框架 dev-branch 架构分析（含自检清单）
+├── architecture/                          # 当前架构与可靠性文档
+│   ├── overview.md                        # 系统架构概述（当前架构入口）
+│   ├── module-dependencies.md             # 模块依赖与职责边界
+│   ├── plugin-isolation.md                # 可选进程隔离与 watchdog
+│   ├── foundation-slo.md                  # 可靠性目标
+│   ├── foundation-performance.md          # 性能证据
+│   ├── foundation-validation.md           # 故障、兼容与长稳验证
+│   ├── foundation-verification-report.md  # 验证结果与边界
+│   ├── foundation-deployment-guide.md     # 部署、灰度与回滚
+│   ├── full-analysis.md                   # 历史档案，停止维护
+│   └── instructionx-architecture.md       # 历史档案，停止维护
 │
-├── core/                            # 核心模块文档
-│   ├── interfaces/                  # 抽象接口层
-│   │   ├── overview.md              # 接口层概述（含各接口详细说明）
-│   │   └── ilogger.md              # ILogger 接口文档
-│   │   # 注：IPlugin/IPluginInfo 详见 plugin-system/iplugin.md
-│   │   # 注：IDataProvider/ITaskManager/ILLMService 在 overview.md 中详解
-│   │
-│   ├── security/                    # 安全与供应链
-│   │   └── dependency-management.md # Python 依赖漏洞、升级与审计策略
-│   │
-│   ├── plugin-system/               # 插件系统
-│   │   ├── overview.md              # 插件系统概述
-│   │   ├── iplugin.md               # IPlugin 接口
-│   │   ├── plugin-manager.md        # PluginManager
-│   │   ├── plugin-development.md    # 插件开发指南
-│   │   ├── plugin-version.md        # PluginVersion 版本管理
-│   │   ├── plugin-icon.md          # PluginIcon 图标管理
-│   │   ├── plugin-identity.md       # PluginIdentity 身份标识
-│   │   ├── plugin-config-manager.md # PluginConfigManager 配置管理
-│   │   ├── plugin-dependency-manager.md # PluginDependencyManager 依赖管理
-│   │   └── plugin-installer.md      # PluginInstaller 安装器
-│   │
-│   ├── data-provider/               # 数据层
-│   │   ├── overview.md              # DataProvider 概述
-│   │   ├── api-reference.md         # DataProvider API 参考
-│   │   └── sqlite-migration-plan.md # SQLite 迁移实施文档（含 schema 演进 + 运维手册）
-│   │
-│   ├── background-task/             # 后台任务
-│   │   ├── overview.md             # 后台任务概述
-│   │   ├── api-reference.md         # 后台任务 API 参考
-│   │   └── task-storage.md         # TaskStorage 持久化存储
-│   │
-│   ├── font-manager/               # 字体子系统
-│   │   └── overview.md             # FontManager 概述（安装/卸载/预览/系统回退）
-│   │
-│   ├── i18n/                      # 多语言子系统
-│   │   └── overview.md             # LanguageManager 概述（语言文件约定/回退链/插件集成）
-│   │
-│   ├── llm-provider/                # LLM 提供者
-│   │   ├── overview.md              # LLM Provider 概述
-│   │   ├── api-reference.md         # LLM Provider API 参考
-│   │   └── provider-config.md       # ProviderConfig/LLMConfig 配置
-│   │
-│   └── mcp/                         # MCP 协议支持
-        └── overview.md              # MCP 模块概述
-
-├── api/                             # API 参考文档
-│   └── full-reference.md            # 完整 API 参考
-
-├── ui/                              # UI 组件文档
-│   ├── main-window.md               # 主窗口
-│   ├── skills-panel.md              # 技能面板
-│   ├── skill-button.md              # SkillButton 技能按钮
-│   ├── work-area.md                 # 工作区
-│   ├── system-tray.md               # 系统托盘与关闭行为
-│   └── dialogs.md                   # 对话框组件
-│       # 注：UsagePanel（用量查询面板）源码位于 ui/usage_panel/ 包
-
-├── utils/                           # 工具模块文档
-│   ├── logging-tools.md             # 日志工具
-│   └── uikit-theme.md               # UIKit 主题系统（InstructionX_UIKit 组件库 + 全局主题入口）
-
-└── plugins/                         # 插件文档
-    ├── index.md                     # 插件索引
-    ├── thirdparty-plugins.md        # 第三方插件文档
-    └── llm-integration-guide.md     # LLM 集成开发指南
+├── core/                                  # 核心模块专项文档
+│   ├── interfaces/                        # 抽象接口层与 ILogger
+│   ├── plugin-system/                     # 插件生命周期、开发、安装与配置
+│   ├── data-provider/                     # DataProvider、API 与 SQLite 迁移
+│   ├── background-task/                   # 任务系统、API 与 TaskStorage
+│   ├── font-manager/                      # 字体子系统
+│   ├── i18n/                              # 多语言子系统
+│   ├── llm-provider/                      # LLM 架构、API 与配置
+│   ├── mcp/                               # MCP Server / Client
+│   ├── observability/                     # 可观测性与框架事件
+│   └── runtime/                            # 生命周期、更新、凭据、进程宿主专项索引
+│
+├── api/
+│   └── full-reference.md                  # 核心 API 索引
+│
+├── ui/                                    # UI 组件与迁移文档
+│   ├── main-window.md
+│   ├── skills-panel.md
+│   ├── skill-button.md
+│   ├── work-area.md
+│   ├── system-tray.md
+│   ├── dialogs.md
+│   └── uikit-migration-alpha-v104.md
+│
+├── utils/
+│   ├── logging-tools.md
+│   ├── uikit-theme.md
+│   └── gc-main-thread.md                  # 主线程 GC 分代调度与边界
+│
+├── plugins/                               # 插件开发与集成指南
+│   ├── index.md
+│   ├── thirdparty-plugins.md
+│   └── llm-integration-guide.md
+│
+├── security/
+│   └── dependency-management.md           # Python 与 Rust 依赖安全流程
+│
+└── superpowers/plans/                     # 历史实施计划，非当前行为依据
 ```
 
 > 另：仓库根目录的 [`插件开发流程.md`](../插件开发流程.md) 为**插件开发快速入门指南**（环境初始化 / 插件仓库配置 / AI 辅助提示词模板），面向插件开发者。
@@ -120,13 +111,17 @@ docs/
 14. **[MCP 协议模块](core/mcp/overview.md)** - MCP 协议支持（Server + Client）
 15. **[LLM 集成指南](plugins/llm-integration-guide.md)** - 在插件中使用 LLM 服务
 16. **[多语言子系统概述](core/i18n/overview.md)** - i18n 取词、语言切换与插件语言包
-17. **[主窗口](ui/main-window.md)** - 界面组件详解
-18. **[API 完整参考](api/full-reference.md)** - 所有 API 索引
+17. **[可观测性与框架事件](core/observability/overview.md)** - 健康、指标与关联上下文
+18. **[运行时专项索引](core/runtime/overview.md)** - 应用关闭、框架更新、GitHub 凭据、插件宿主与外部 watchdog
+19. **[主窗口](ui/main-window.md)** - 界面组件详解
+20. **[原生 Setup / TUI](tui-setup.md)** - 安装、维护与发布验证
+21. **[可靠性部署与回滚](architecture/foundation-deployment-guide.md)** - 部署灰度与验收边界
+22. **[API 完整参考](api/full-reference.md)** - 所有 API 索引
 
 ### 插件参考
 
-19. **[插件文档](plugins/index.md)** - 所有插件总览
-20. **[第三方插件](plugins/thirdparty-plugins.md)** - 第三方插件说明
+23. **[插件文档](plugins/index.md)** - 所有插件总览
+24. **[第三方插件](plugins/thirdparty-plugins.md)** - 第三方插件说明
 
 ---
 
@@ -248,9 +243,22 @@ mcp_manager = get_mcp_manager()
 - [日志工具](utils/logging-tools.md)
 - [UIKit 主题系统](utils/uikit-theme.md)
 - [完整 API 参考](api/full-reference.md)
+- [运行时专项索引](core/runtime/overview.md)
 
 ---
 
 ## 版本
 
-本文档对应 InstructionX 项目最新版本。
+本文档集的版本基线见上方“当前文档基线”。更新框架版本、UIKit 版本、Setup 基础版本或核心运行时契约时，必须同步核对本页和对应专项文档。
+
+## 文档维护验收标准
+
+每次框架级文档维护完成前，必须满足以下条件。
+
+- 版本、依赖和运行时行为与 `core/version.py`、`pyproject.toml`、`requirements.txt`、UIKit 源码和 Setup 源码一致。
+- 维护中的文档不得继续使用已经删除的 UIKit GL 预热、旧 GL 双视口或强制 OpenGL 作为当前设计描述。历史计划必须保留明确的历史状态标记。
+- 英文、法文、俄文 README 的 MCP、Setup、插件仓库结构和依赖说明必须与中文 README 及专项文档表达相同的行为边界。
+- 插件仓库规范必须同时说明新仓库形态和安装器对历史扁平格式的兼容行为，不能把两者写成互相冲突的发布要求。
+- `docs/README.md` 的目录、学习路径和相关文档链接必须全部可解析，新增专项模块必须加入索引。
+- 必须运行本分支适用的 pytest、i18n 完整性检查、UIKit 同步检查和 Markdown 本地链接检查。未在当前分支执行的 test 分支门禁必须标为 `NOT_RUN`，不得写成通过。
+- 工作区不得因文档维护改动 `plugin/` 或 `custom_plugin/`，提交前必须逐项检查 `git diff` 和 `git status`。

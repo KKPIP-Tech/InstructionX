@@ -346,6 +346,8 @@ class OllamaProvider(BaseProvider):
         if isinstance(texts, str):
             texts = [texts]
 
+        request_id = kwargs.pop("request_id", None)
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         model_name = model or self.embedding_model
 
         embeddings = []
@@ -358,7 +360,10 @@ class OllamaProvider(BaseProvider):
             # 剔除 None 值，避免污染 API 请求
             payload = {k: v for k, v in payload.items() if v is not None}
 
-            response = self._make_request("POST", self._embedding_endpoint, data=payload)
+            response = self._make_request(
+                "POST", self._embedding_endpoint, data=payload,
+                request_id=request_id, attempt_callback=attempt_callback,
+            )
 
             embeddings.append(EmbeddingResponse(
                 embedding=response.get("embedding", []),
@@ -389,6 +394,8 @@ class OllamaProvider(BaseProvider):
         if isinstance(texts, str):
             texts = [texts]
 
+        request_id = kwargs.pop("request_id", None)
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         model_name = model or self.embedding_model
 
         embeddings = []
@@ -401,7 +408,10 @@ class OllamaProvider(BaseProvider):
             # 剔除 None 值，避免污染 API 请求
             payload = {k: v for k, v in payload.items() if v is not None}
 
-            response = await self._make_async_request("POST", self._embedding_endpoint, data=payload)
+            response = await self._make_async_request(
+                "POST", self._embedding_endpoint, data=payload,
+                request_id=request_id, attempt_callback=attempt_callback,
+            )
 
             embeddings.append(EmbeddingResponse(
                 embedding=response.get("embedding", []),
