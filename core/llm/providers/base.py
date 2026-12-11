@@ -742,6 +742,7 @@ class BaseProvider(ILLM):
         params: Optional[Dict] = None,
         timeout: Optional[int] = None,
         request_id: Optional[str] = None,
+        attempt_callback: Optional[Callable[[int], None]] = None,
     ) -> Dict[str, Any]:
         """发起同步 HTTP 请求（含重试与指数退避）
 
@@ -771,6 +772,8 @@ class BaseProvider(ILLM):
         headers = {"X-Request-ID": request_id} if request_id else None
 
         for attempt in range(self._max_retries + 1):
+            if attempt_callback:
+                attempt_callback(attempt + 1)
             try:
                 # requests.Session 非线程安全，请求发送阶段加锁保护
                 with self._session_lock:
@@ -882,6 +885,7 @@ class BaseProvider(ILLM):
         params: Optional[Dict] = None,
         timeout: Optional[int] = None,
         request_id: Optional[str] = None,
+        attempt_callback: Optional[Callable[[int], None]] = None,
     ) -> Dict[str, Any]:
         """发起异步 HTTP 请求（含重试与指数退避）
 
@@ -911,6 +915,8 @@ class BaseProvider(ILLM):
         headers = {"X-Request-ID": request_id} if request_id else None
 
         for attempt in range(self._max_retries + 1):
+            if attempt_callback:
+                attempt_callback(attempt + 1)
             try:
                 session = await self._get_async_session()
                 async with session.request(
@@ -986,6 +992,7 @@ class BaseProvider(ILLM):
         callback: Optional[Callable[[ChatResponse], None]] = None,
         request_timeout: Optional[float] = None,
         request_id: Optional[str] = None,
+        attempt_callback: Optional[Callable[[int], None]] = None,
     ):
         """发起同步流式请求
 
@@ -1007,6 +1014,8 @@ class BaseProvider(ILLM):
         """
         url = f"{self.base_url}{endpoint}"
         headers = {"X-Request-ID": request_id} if request_id else None
+        if attempt_callback:
+            attempt_callback(1)
 
         try:
             session = self._get_session()
@@ -1065,6 +1074,7 @@ class BaseProvider(ILLM):
         data: Dict,
         request_timeout: Optional[float] = None,
         request_id: Optional[str] = None,
+        attempt_callback: Optional[Callable[[int], None]] = None,
     ) -> AsyncIterator[ChatResponse]:
         """发起异步流式请求
 
@@ -1086,6 +1096,8 @@ class BaseProvider(ILLM):
         """
         url = f"{self.base_url}{endpoint}"
         headers = {"X-Request-ID": request_id} if request_id else None
+        if attempt_callback:
+            attempt_callback(1)
 
         try:
             session = await self._get_async_session()
@@ -1197,12 +1209,14 @@ class BaseProvider(ILLM):
         """
         request_timeout = kwargs.pop("request_timeout", None)
         request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         payload = self._prepare_chat_payload(
             messages, model, temperature, max_tokens, stream=False, **kwargs
         )
         response = self._make_request(
             "POST", self._chat_endpoint, data=payload,
             timeout=request_timeout, request_id=request_id,
+            attempt_callback=attempt_callback,
         )
         return self._parse_chat_response(response)
 
@@ -1232,12 +1246,14 @@ class BaseProvider(ILLM):
         """
         request_timeout = kwargs.pop("request_timeout", None)
         request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         payload = self._prepare_chat_payload(
             messages, model, temperature, max_tokens, stream=True, **kwargs
         )
         return self._make_stream_request(
             self._chat_endpoint, payload, callback,
             request_timeout=request_timeout, request_id=request_id,
+            attempt_callback=attempt_callback,
         )
 
     def embed(
@@ -1263,6 +1279,7 @@ class BaseProvider(ILLM):
 
         request_timeout = kwargs.pop("request_timeout", None)
         request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         payload = {
             "model": model or self.embedding_model,
             "input": texts,
@@ -1274,6 +1291,7 @@ class BaseProvider(ILLM):
         response = self._make_request(
             "POST", self._embedding_endpoint, data=payload,
             timeout=request_timeout, request_id=request_id,
+            attempt_callback=attempt_callback,
         )
         return self._parse_embedding_response(response)
 
@@ -1325,12 +1343,14 @@ class BaseProvider(ILLM):
         """
         request_timeout = kwargs.pop("request_timeout", None)
         request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         payload = self._prepare_chat_payload(
             messages, model, temperature, max_tokens, stream=False, **kwargs
         )
         response = await self._make_async_request(
             "POST", self._chat_endpoint, data=payload,
             timeout=request_timeout, request_id=request_id,
+            attempt_callback=attempt_callback,
         )
         return self._parse_chat_response(response)
 
@@ -1358,12 +1378,14 @@ class BaseProvider(ILLM):
         """
         request_timeout = kwargs.pop("request_timeout", None)
         request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         payload = self._prepare_chat_payload(
             messages, model, temperature, max_tokens, stream=True, **kwargs
         )
         async for response in self._make_async_stream_request(
             self._chat_endpoint, payload,
             request_timeout=request_timeout, request_id=request_id,
+            attempt_callback=attempt_callback,
         ):
             yield response
 
@@ -1390,6 +1412,7 @@ class BaseProvider(ILLM):
 
         request_timeout = kwargs.pop("request_timeout", None)
         request_id = kwargs.pop("request_id", None) or uuid4().hex
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         payload = {
             "model": model or self.embedding_model,
             "input": texts,
@@ -1401,6 +1424,7 @@ class BaseProvider(ILLM):
         response = await self._make_async_request(
             "POST", self._embedding_endpoint, data=payload,
             timeout=request_timeout, request_id=request_id,
+            attempt_callback=attempt_callback,
         )
         return self._parse_embedding_response(response)
 

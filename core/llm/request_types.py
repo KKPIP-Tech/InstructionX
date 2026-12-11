@@ -215,6 +215,9 @@ class LLMUsage:
         input_total = getattr(usage, "input_tokens", None)
         if cache_available and input_total is not None:
             uncached = input_total - cache_read - cache_write
+            if uncached < 0:
+                uncached = None
+                cache_available = False
         return cls(
             uncached_input_tokens=uncached,
             cache_read_tokens=cache_read,

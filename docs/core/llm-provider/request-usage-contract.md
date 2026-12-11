@@ -1,6 +1,7 @@
 # LLM Request 与 Usage 契约
 
-> 状态：目标规范。
+> 状态：分阶段实施中。`LLMUsage`、Request/Attempt 序列化、SQLite 持久化和
+> LLMProvider 入口接入已完成，Usage 归一化和 Analytics 查询仍在后续阶段。
 >
 > 本文规定请求级统计的字段语义。当前代码中的旧 `UsageInfo` 和
 > `UsageRecord` 通过兼容层继续使用。
@@ -12,6 +13,10 @@
 
 `attempt_id` 标识一次实际发送尝试。重试可以复用远端 `X-Request-ID`，但
 本地每次尝试必须拥有不同的 `attempt_id`。
+
+Request 开始时立即写入 `data/llm_requests.db`，后续状态更新使用同一
+`request_id` upsert。异常、取消、无 Usage 和流式中断都保留 Request 行，
+Attempt 行记录已完成或失败的实际发送。
 
 | 字段 | 含义 |
 |---|---|
@@ -99,7 +104,8 @@ End-to-End Speed = output_tokens / Total Latency
 
 ## 6. 费用
 
-请求记录必须保存当时的输入价格、输出价格、币种、定价版本和费用来源。
+请求快照保存请求开始时可取得的模型定价字段和配置版本。价格缺失时保留
+不可用语义，后续 Analytics 不得用当前配置回填历史费用。
 
 历史请求费用不随当前模型价格修改而变化。Provider 报告费用时标记为
 Provider Reported，框架根据价格和 Token 计算时标记为 Estimated。

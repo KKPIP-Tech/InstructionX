@@ -77,6 +77,8 @@ from .request_types import (
     calculate_decode_speed,
     calculate_duration_ms,
 )
+from .request_record_store import RequestRecordStore, get_request_record_store
+from .request_runtime import RequestRuntime, RuntimeRequest
 
 # 新增：用量记录持久化
 from .usage_record_store import UsageRecordStore, get_usage_record_store
@@ -140,6 +142,10 @@ __all__ = [
     "LLMRequestAttempt",
     "calculate_duration_ms",
     "calculate_decode_speed",
+    "RequestRecordStore",
+    "get_request_record_store",
+    "RequestRuntime",
+    "RuntimeRequest",
     # 用量记录持久化
     "UsageRecordStore",
     "get_usage_record_store",
