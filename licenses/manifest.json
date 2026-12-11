@@ -50,11 +50,19 @@
     },
     {
       "name": "meteorjson",
-      "version": ">=3.13.0,<4",
+      "version": ">=3.13.0,<4 (orjson extra)",
       "license_type": "MPL-2.0 AND (Apache-2.0 OR MIT)",
       "license_file": "",
       "url": "https://pypi.org/project/meteorjson/",
       "copyright": "© Trail of Bits and upstream orjson contributors"
+    },
+    {
+      "name": "meteorjson-orjson",
+      "version": "0.1.0",
+      "license_type": "MPL-2.0",
+      "license_file": "",
+      "url": "https://pypi.org/project/meteorjson-orjson/",
+      "copyright": "© Trail of Bits"
     },
     {
       "name": "matplotlib",
