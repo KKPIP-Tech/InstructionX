@@ -189,3 +189,44 @@ def test_async_stream_close_finalizes_request_and_releases_lease(tmp_path):
             store.close()
 
     asyncio.run(scenario())
+
+
+def test_provider_replacement_waits_for_active_request(tmp_path):
+    """配置替换时旧 Provider 要等进行中请求终态后再关闭。"""
+    store = RequestRecordStore(tmp_path, durable=False)
+    try:
+        closed = threading.Event()
+
+        class Provider:
+            """用于验证生命周期租约的 Provider。"""
+
+            provider_type = "fake"
+            chat_model = "model-a"
+            base_url = "https://example.invalid/v1"
+            config = {}
+
+            def close(self):
+                closed.set()
+
+        owner = object.__new__(LLMProvider)
+        owner._request_runtime = RequestRuntime(store)
+        owner._analytics = None
+        owner._config = SimpleNamespace(
+            version=1,
+            get_provider=lambda name: None,
+        )
+        owner._models_cache = {}
+        owner._provider_lifecycle_lock = threading.RLock()
+        owner._active_provider_calls = {}
+        owner._retired_providers = {}
+        provider = Provider()
+
+        request = owner._start_request_runtime(
+            "provider-a", provider, "model-a", LLMOperation.CHAT, "request-lease"
+        )
+        owner._retire_provider(provider)
+        assert not closed.is_set()
+        request.complete()
+        assert closed.wait(1)
+    finally:
+        store.close()
