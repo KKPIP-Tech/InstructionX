@@ -15,6 +15,7 @@ from core.llm.request_types import (
     RequestConfigSnapshot,
     RequestStatus,
     TurnStatus,
+    UsageSource,
 )
 
 
@@ -104,6 +105,38 @@ def test_runtime_cancel_preserves_partial_usage(tmp_path):
         assert restored.usage.output_tokens == 2
         assert attempt.status is AttemptStatus.CANCELLED
         assert attempt.usage is not None and attempt.usage.total_tokens == 6
+    finally:
+        store.close()
+
+
+def test_runtime_pricing_preserves_provider_reported_subcosts(tmp_path):
+    """快照只补齐缺失费用，不覆盖 Provider 已报告的单项费用。"""
+    store = RequestRecordStore(tmp_path, durable=False)
+    try:
+        runtime = RequestRuntime(store)
+        request = runtime.start_request(
+            provider_id="provider-a",
+            model_id="model-a",
+            operation=LLMOperation.CHAT,
+            config_snapshot=_snapshot({
+                "input_price_per_1m": 100.0,
+                "output_price_per_1m": 100.0,
+            }),
+            request_id="request-pricing",
+        )
+        request.start_attempt()
+        request.complete(UsageInfo(
+            input_tokens=10,
+            output_tokens=20,
+            total_tokens=30,
+            input_cost=0.123,
+        ))
+
+        restored = store.get_request("request-pricing")
+        assert restored is not None and restored.usage is not None
+        assert restored.usage.input_cost == 0.123
+        assert restored.usage.output_cost == 0.002
+        assert restored.usage.source is UsageSource.RECONSTRUCTED
     finally:
         store.close()
 
