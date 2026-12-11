@@ -21,6 +21,19 @@
 
 审计发现任何已知漏洞时 CI 失败，不允许通过忽略参数静默放行。
 
+### 2.1 `orjson` 安全替换记录
+
+2026 年 12 月公开的 `PYSEC-2026-4403`、`PYSEC-2026-4405` 和
+`PYSEC-2026-4406` 将 `orjson 3.11.9` 列入影响范围，当前上游版本也没有可用的
+修复版本。SQLite 后端已经改用 `meteorjson 3.13.0`，保留现有序列化 API，锁文件和
+导出依赖中不再包含 `orjson`。`meteorjson` 是 Trail of Bits 发布的临时兼容分支，
+维护窗口计划在 2027 年 5 月 31 日结束。维护窗口结束前应完成标准库 `json` 或其他
+长期维护实现的迁移评估。相关公告见 [OSV PYSEC-2026-4403](https://osv.dev/vulnerability/PYSEC-2026-4403)、
+[OSV PYSEC-2026-4405](https://osv.dev/vulnerability/PYSEC-2026-4405)、
+[OSV PYSEC-2026-4406](https://osv.dev/vulnerability/PYSEC-2026-4406)、
+[meteorjson PyPI 页面](https://pypi.org/project/meteorjson/) 和
+[Trail of Bits 公告](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)。
+
 ## 3. 升级流程
 
 1. 先确认漏洞属于直接依赖还是传递依赖；
