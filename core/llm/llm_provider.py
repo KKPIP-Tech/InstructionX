@@ -532,11 +532,30 @@ class LLMProvider:
             return 0
 
     def _find_model_snapshot(self, provider_name: str, model_id: str) -> Dict[str, Any]:
-        """从当前模型缓存中复制请求模型的公开信息。"""
+        """从模型缓存或配置中的 custom_models 复制公开信息。"""
         for model in self._models_cache.get(provider_name, []):
             if getattr(model, "id", "") == model_id:
                 return dict(model.to_dict())
+        configured = self._configured_model_snapshot(provider_name, model_id)
+        if configured is not None:
+            return configured
         return {"id": model_id} if model_id else {}
+
+    def _configured_model_snapshot(
+        self,
+        provider_name: str,
+        model_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """在模型缓存缺失时读取配置中的模型定价和能力快照。"""
+        try:
+            config = self._config.get_provider(provider_name)
+            custom_models = getattr(config, "extra", {}).get("custom_models", [])
+        except (AttributeError, TypeError):
+            return None
+        for entry in custom_models:
+            if isinstance(entry, dict) and entry.get("id") == model_id:
+                return dict(entry)
+        return None
 
     def _start_request_runtime(
         self,
