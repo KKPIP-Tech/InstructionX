@@ -51,8 +51,12 @@ graph TB
     subgraph LLM ["LLM 层"]
         LLMS[LLMPluginService<br/>插件开发者入口]
         LLMP[LLMProvider<br/>LLM 核心层]
+        RUNTIME[RequestRuntime<br/>请求级生命周期]
+        RSTORE[RequestRecordStore<br/>请求级 SQLite WAL]
         PS[PluginServices<br/>DI 容器]
         TR[ToolRegistry<br/>工具注册表]
+        LLMP --> RUNTIME
+        RUNTIME --> RSTORE
     end
 
     subgraph I18N ["i18n 层"]
@@ -496,6 +500,10 @@ InstructionX/
 │       ├── conversation_manager.py  # 对话管理
 │       ├── conversation_sqlite_store.py # 会话 SQLite 按轮次事务与旧 JSON 迁移
 │       ├── tool_call_executor.py   # 工具调用自动化（ToolChatResult / register_typed）
+│       ├── request_types.py        # LLMUsage、Request/Attempt、Session/Turn 契约
+│       ├── request_runtime.py      # 请求生命周期、Usage 归一化和配置快照
+│       ├── request_record_store.py # 请求级 SQLite WAL 持久化（data/llm_requests.db）
+│       ├── analytics.py             # Request/Session/Turn 只读 Analytics
 │       ├── types.py        # 数据类型（DEFAULT_PROVIDER/ProviderInfo/ToolChatResult 等）
 │       ├── types_cache.py  # 类型缓存
 │       ├── cache_adapter.py # 缓存适配器
@@ -562,6 +570,7 @@ InstructionX/
 │   ├── tasks.json
 │   ├── llm_usage.db          # LLM 用量 SQLite 增量存储（旧 llm_usage.json 仅迁移/兼容）
 │   ├── conversations.db      # LLM 会话 SQLite 按轮次存储（旧 conversations.json 仅作迁移来源）
+│   ├── llm_requests.db       # LLM Request/Attempt/Session/Turn SQLite WAL 请求级存储
 │   ├── fonts/                # 框架安装字体目录（fonts.json 注册表，schema v1）
 │   ├── plugin_backup/        # 插件包外文件的升级前兜底快照
 │   ├── plugin_identity/      # 插件 UUID 回退存储（{插件目录名}.json）
@@ -668,7 +677,7 @@ class DataProvider:
         return cls._instance
 ```
 
-**类型 C：模块级锁 + 全局变量（MCPManager、LLMPluginService）**
+**类型 C：模块级锁 + 全局变量（MCPManager、LLMPluginService、RequestRecordStore）**
 
 ```python
 _module_lock = threading.Lock()

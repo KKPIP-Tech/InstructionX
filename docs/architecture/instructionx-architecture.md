@@ -52,6 +52,8 @@ graph TB
             subgraph LLMLayer["llm/"]
                 LLMPS["LLMPluginService\n(singleton facade)"]
                 LLMP["LLMProvider\n(singleton manager)"]
+                RUNTIME["RequestRuntime\nRequest/Attempt 生命周期"]
+                RSTORE["RequestRecordStore\ndata/llm_requests.db"]
                 CM["ConversationManager"]
                 TCE["ToolCallExecutor"]
                 TR["ToolRegistry"]
@@ -112,6 +114,8 @@ graph TB
     P1 -.->|"via PluginServices"| FMGR
 
     LLMPS --> LLMP
+    LLMP --> RUNTIME
+    RUNTIME --> RSTORE
     LLMP --> GLM
     LLMP --> MM
     LLMP --> SF
@@ -171,7 +175,9 @@ main()
   │
   ├── BackgroundTaskManager.shutdown()  # 优雅关闭后台任务
   │
-  └── UsageRecordStore.flush()       # 冲刷 LLM 用量记录待写数据
+  ├── LLMProvider.close()             # 关闭 Provider，并冲刷 RequestRecordStore
+  │
+  └── UsageRecordStore.flush()       # 冲刷旧用量兼容路径
 ```
 
 **关闭确认机制**：主窗口 `closeEvent` 统一拦截全部关闭路径（自绘叉号 / 标题栏右键 / Alt+F4 / 任务栏关闭），每次弹出 `CloseConfirmDialog` 询问「退出程序 / 最小化到托盘 / 取消」（无记忆选项）；托盘菜单「退出」与系统注销/关机走静默直退，不弹窗。详见 [系统托盘](../ui/system-tray.md)。
@@ -298,6 +304,7 @@ sequenceDiagram
   - `get_shared_tool_registry()` → `ToolRegistry`
   - `generate_image(prompt)` / `text_to_speech(text)`（多模态）
   - `get_usage_stats(conversation_id)` → `UsageStats`
+- 直接 chat、工具调用和多模态方法可传 `session_id` / `turn_id`，用于显式关联请求级统计
 - **模块关系**：
   - ⬅️ **我依赖**：`ConversationManager`（对话生命周期）、`ToolCallExecutor`（工具调用循环）、`LLMProvider`（底层提供商管理）、`ToolRegistry`（工具注册表）
   - ➡️ **依赖我**：所有插件（通过 `PluginServices.llm_facade` 注入）
@@ -305,23 +312,24 @@ sequenceDiagram
 
 #### 3.2.2 LLMProvider
 
-- **核心职责**：多 LLM 提供商的**统一管理器**，实现单例模式。管理 PROVIDER_REGISTRY 中的所有提供商实例，提供统一的 `chat()` / `stream_chat()` / `embed()` 接口，并自动记录用量。
+- **核心职责**：多 LLM 提供商的**统一管理器**，实现单例模式。管理 PROVIDER_REGISTRY 中的所有提供商实例，提供统一的 `chat()` / `stream_chat()` / `embed()` 接口，并通过 Request Runtime 记录逻辑 Request、Attempt、Session/Turn、流式指标和规范化 Usage。
 - **关键 API**：
   - `chat(messages, provider, model)` → `ChatResponse`
   - `stream_chat(messages, callback, provider, model)`
   - `embed(texts, provider, model)` → `EmbeddingResponse`
   - `get_provider(name)` / `get_all_providers()`
+  - `analytics` → `LLMAnalytics`（请求级只读查询）
   - `refresh_provider_models(name, force)` → `List[ModelInfo]`
   - `add_provider(name, config)` / `remove_provider(name)`
   - `reload_config()`
 - **模块关系**：
-  - ⬅️ **我依赖**：`LLMConfig`（配置管理）、`LoggerManager`（日志）、`UsageRecordStore`（用量持久化）、各 Provider 实现类
+  - ⬅️ **我依赖**：`LLMConfig`（配置管理）、`LoggerManager`（日志）、`RequestRuntime` / `RequestRecordStore`（请求级持久化）、`UsageRecordStore`（旧用量兼容路径）、各 Provider 实现类
   - ➡️ **依赖我**：`LLMPluginService`（门面委托）
 - **典型场景**：启动时 `_init_providers()` 从配置创建所有提供商；`_fetch_all_models()` 先读本地缓存再尝试远程刷新。
 
 #### 3.2.3 ConversationManager
 
-- **核心职责**：管理所有对话的**生命周期**（创建/发送/删除），包含历史消息管理、用量累计与持久化。上下文超出 `max_context_tokens`（默认 120000，见 `DEFAULT_MAX_CONTEXT_TOKENS`）时自动从最早的用户/助手消息开始截断（system prompt 与最近消息保留；旧参数名 `max_context` 为废弃兼容参数）。
+- **核心职责**：管理所有对话的**生命周期**（创建/发送/删除），包含历史消息管理、用量累计与持久化。每次同步或流式发送生成 `turn_id`，以 `conversation_id` 关联 Request Runtime 的 Session。上下文超出 `max_context_tokens`（默认 120000，见 `DEFAULT_MAX_CONTEXT_TOKENS`）时自动从最早的用户/助手消息开始截断（system prompt 与最近消息保留；旧参数名 `max_context` 为废弃兼容参数）。
 - **关键 API**：
   - `create_conversation(system_prompt, provider, model)` → `conv_id`
   - `send_message(conv_id, content)` → `(response_content, usage_info)`
@@ -331,7 +339,7 @@ sequenceDiagram
 - **模块关系**：
   - ⬅️ **我依赖**：`LLMProvider`（发起 chat 请求）
   - ➡️ **依赖我**：`LLMPluginService`（门面委托）
-  - **用量落盘说明**：用量记录的持久化由 `LLMProvider._record_usage`（经 `UsageRecordStore`）完成，`ConversationManager` 不直接依赖 `UsageRecordStore`
+  - **用量落盘说明**：请求级 Request/Attempt 由 `LLMProvider` 通过 `RequestRuntime` 写入 `data/llm_requests.db`；旧 `UsageRecord` 仍由 `LLMProvider._record_usage` 经 `UsageRecordStore` 写入，`ConversationManager` 不直接依赖这两个存储。
 
 #### 3.2.4 ToolCallExecutor + ToolRegistry
 
@@ -345,7 +353,7 @@ sequenceDiagram
 - **模块关系**：
   - ⬅️ **我依赖**：`LLMProvider`（发起 chat）
   - ➡️ **依赖我**：`LLMPluginService`（持有 `ToolCallExecutor` 和共享 `ToolRegistry`）；`MCPClientManager`（将外部 MCP 工具注册到 `ToolRegistry`）
-- **典型场景**：LLM 返回 `tool_calls` → `ToolCallExecutor` 遍历每个调用 → 从 `ToolRegistry` 获取 handler → 执行 handler → 追加 tool 结果消息 → 再次调用 LLM。
+  - **典型场景**：LLM 返回 `tool_calls` → `ToolCallExecutor` 遍历每个调用 → 从 `ToolRegistry` 获取 handler → 执行 handler → 追加 tool 结果消息 → 在同一 Turn 上再次调用 LLM。每轮模型调用仍有独立 Request 记录。
 
 #### 3.2.5 Provider 注册机制
 
@@ -629,8 +637,10 @@ graph LR
 |------|---------|---------|--------|--------|
 | **PluginManager** | 插件发现/加载/生命周期管理 | `load_plugins()`, `call_plugin_method()`, `register_plugin_api()` | `IPlugin`, `PluginServices`, `PluginIdentity`, `MCPManager` | `InstructionXMainWindow`, `MCPBridge`, 所有插件 |
 | **LLMPluginService** | 插件的 LLM 统一门面 | `create_conversation()`, `send_message()`, `chat_with_tools()` | `ConversationManager`, `ToolCallExecutor`, `LLMProvider` | 所有插件 |
-| **LLMProvider** | 多 LLM 提供商管理 | `chat()`, `embed()`, `get_provider()` | `LLMConfig`, `LoggerManager`, `UsageRecordStore` | `LLMPluginService` |
-| **ConversationManager** | 对话生命周期管理 | `create_conversation()`, `send_message()` | `LLMProvider`（用量落盘由 `LLMProvider._record_usage` 完成） | `LLMPluginService` |
+| **LLMProvider** | 多 LLM 提供商管理与请求级运行时入口 | `chat()`, `embed()`, `analytics` | `LLMConfig`, `LoggerManager`, `RequestRuntime`, `RequestRecordStore`, `UsageRecordStore` | `LLMPluginService` |
+| **RequestRuntime** | Request/Attempt 生命周期、Usage 归一化、Session/Turn 关联 | `start_request()`, `normalize_usage()` | `RequestRecordStore` | `LLMProvider` |
+| **RequestRecordStore** | 请求级 SQLite WAL 持久化 | `record_request()`, `record_attempt()`, `list_requests()` | SQLite | `RequestRuntime`, `LLMAnalytics` |
+| **ConversationManager** | 对话生命周期管理 | `create_conversation()`, `send_message()` | `LLMProvider`（自动生成 Turn 并关联 Request Runtime） | `LLMPluginService` |
 | **ToolCallExecutor** | LLM 工具调用循环 | `chat_with_tools()` | `LLMProvider`, `ToolRegistry` | `LLMPluginService` |
 | **ToolRegistry** | 工具定义与处理器管理 | `register()`, `get_handler()`, `get_tools()` | 无 | `LLMPluginService`, `MCPClientManager` |
 | **MCPManager** | MCP Server/Client 协调器 | `start_server()`, `connect()`, `sync_plugin_tool()` | `MCPBridge`, `MCPHostServer`, `MCPClientManager` | `PluginManager`, 所有插件 |
@@ -661,10 +671,10 @@ class ILLMService(ABC):
     def send_message(self, conversation_id, content, images, temperature, max_tokens, model, provider) -> str: ...
 
     @abstractmethod
-    def chat(self, messages, provider, model, temperature, max_tokens, tools) -> ChatResponse: ...
+    def chat(self, messages, provider, model, temperature, max_tokens, tools, session_id, turn_id) -> ChatResponse: ...
 
     @abstractmethod
-    def chat_with_tools(self, messages, provider, model, max_turns, temperature) -> ToolChatResult: ...
+    def chat_with_tools(self, messages, provider, model, max_turns, temperature, session_id, turn_id) -> ToolChatResult: ...
 
     @abstractmethod
     def embed(self, texts, provider, model) -> List[EmbeddingResponse]: ...
@@ -739,7 +749,9 @@ class IDataProvider(ABC):
 
 2.  Plugin → services.llm_facade.send_message(conv_id, "user message")
        → ConversationManager.send_message(conv_id, content)
-           → LLMProvider.chat(messages, provider=conv.provider)
+           → ConversationManager 生成 turn_id
+           → LLMProvider.chat(messages, provider=conv.provider,
+                               session_id=conv_id, turn_id=turn_id)
                → PROVIDER_REGISTRY[adapter].chat(messages)
                    → ChatResponse (content + tool_calls?)
 
@@ -749,10 +761,14 @@ class IDataProvider(ABC):
                → ToolRegistry._handlers[tool_name](**tool_args)
                → Append ToolResult to tool_results
                → Append assistant message (tool_calls) + tool message to messages
-           → LLMProvider.chat(messages_with_results)
+           → LLMProvider.chat(messages_with_results,
+                               session_id=conv_id, turn_id=turn_id)
                → Final ChatResponse
        → Append final message to ConversationManager
        → UsageRecordStore.record(usage)
+
+       → RequestRuntime 在每次 LLMProvider 调用开始时写入 Request
+       → 每次重试写入新的 Attempt；终态写入 data/llm_requests.db
 
 4.  LLMPluginService → Plugin: (response_content, usage_info)
 ```

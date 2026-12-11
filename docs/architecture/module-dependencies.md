@@ -47,8 +47,12 @@ graph TB
     subgraph LLM ["LLM 层"]
         LLMS[core/llm/plugin_service.py<br/>LLMPluginService 单例<br/>插件开发者入口]
         LLMP[core/llm/llm_provider.py<br/>LLMProvider 单例<br/>LLM 核心层]
+        RUNTIME[core/llm/request_runtime.py<br/>RequestRuntime]
+        RSTORE[core/llm/request_record_store.py<br/>RequestRecordStore]
         TR[ToolRegistry<br/>core/llm/tool_call_executor.py]
         LLMS --> LLMP
+        LLMP --> RUNTIME
+        RUNTIME --> RSTORE
         LLMS --> TR
     end
 
@@ -215,16 +219,17 @@ shutdown()                         # 安全关闭任务管理器
 
 ### 3.1 单例列表
 
-项目中有 **12 个单例**（10 个核心 + 2 个内部）：
+项目中有 **13 个单例或模块级共享存储实例**（11 个核心 + 2 个内部）：
 
 | 类名 | 文件 | 用途 |
 |------|------|------|
 | **PluginManager** | `core/plugin/manager.py` | 插件管理 |
 | **DataProvider** | `core/data/data_provider.py` | 数据管理 |
 | **BackgroundTaskManager** | `core/task/background_task.py` | 任务调度 |
-| **LLMProvider** | `core/llm/llm_provider.py` | 大语言模型核心层（底层） |
+| **LLMProvider** | `core/llm/llm_provider.py` | 大语言模型核心层和 Request Runtime 入口 |
 | **LLMConfig** | `core/llm/config.py` | LLM Provider 实例配置（schema v2 + 变更订阅） |
 | **UsageRecordStore** | `core/llm/usage_record_store.py` | LLM 用量记录持久化（默认 data/llm_usage.db；旧 JSON 仅迁移/兼容） |
+| **RequestRecordStore** | `core/llm/request_record_store.py` | Request/Attempt/Session/Turn 独立 SQLite WAL 持久化（data/llm_requests.db） |
 | **LLMPluginService** | `core/llm/plugin_service.py` | LLM 插件服务层（插件开发者入口） |
 | **MCPManager** | `core/mcp/manager.py` | MCP 协议协调器（Server + Client 管理） |
 | **FontManager** | `core/font/manager.py` | 字体子系统（安装/卸载/系统回退解析） |
@@ -405,6 +410,16 @@ class PluginServices:
 
 ---
 
+### 5.3 llm_requests.db
+
+LLM 请求级数据使用独立的 SQLite WAL 数据库 `data/llm_requests.db`，与旧的
+`data/llm_usage.db` 和会话数据库分开。核心表为 `request_records`、
+`request_attempts`、`session_records` 和 `turn_records`。请求开始时立即写入
+Request，重试写入新的 Attempt，终态更新原记录。该数据库不保存完整提示词、API
+Key 或 Authorization Header，配置替换不会改变进行中请求的配置快照。
+
+---
+
 ## 6. 依赖方向
 
 ```mermaid
@@ -428,6 +443,8 @@ graph TD
     DP -.->|数据存储| PL
     BTM -.->|任务调度| PL
     LLMS --> LLP[LLMProvider<br/>单例]
+    LLP --> RUNTIME[RequestRuntime]
+    RUNTIME --> RSTORE[RequestRecordStore]
     LLMS -.->|LLM 调用| PL
 
     PL --> IPlugin[IPlugin 接口]
@@ -446,7 +463,7 @@ graph TD
 - UI 层依赖核心层
 - 核心层尽量减少相互依赖，但部分核心模块存在直接依赖关系（如 BackgroundTaskManager 依赖 TaskStorage，PluginManager 依赖 PluginConfigManager）
 - 插件依赖核心层（通过接口、直接调用单例或通过 PluginServices DI 容器）
-- LLM 层：插件通过 `LLMPluginService` 访问 LLM 能力（推荐），`LLMPluginService` 内部委托 `LLMProvider`
+- LLM 层：插件通过 `LLMPluginService` 访问 LLM 能力（推荐），`LLMPluginService` 内部委托 `LLMProvider`；每次真实调用由 `RequestRuntime` 生成 Request/Attempt 并写入 `RequestRecordStore`
 - 数据通过 DataProvider 存储
 
 ---

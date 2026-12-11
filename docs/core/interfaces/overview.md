@@ -352,6 +352,7 @@ class MyPlugin(IPlugin):
 - 文本嵌入
 - 对话管理（创建、发送、列表、删除）
 - 工具调用（Function Calling，返回 `ToolChatResult`）
+- 多模态（图像生成、语音合成）
 - 实例与模型查询（`list_providers` / `get_models`）
 - Provider 配置验证
 
@@ -360,8 +361,8 @@ class MyPlugin(IPlugin):
 **核心方法**:
 
 *底层 LLM 代理*:
-- `chat(messages, provider, model, temperature, max_tokens, tools)`: 同步聊天，返回 `ChatResponse`
-- `stream_chat(messages, callback, provider, model, ...)`: 流式聊天，`callback` 签名为 `(chunk: str, done: bool) -> None`，返回完整文本 `str`
+- `chat(messages, provider, model, temperature, max_tokens, tools, session_id, turn_id)`: 同步聊天，返回 `ChatResponse`
+- `stream_chat(messages, callback, provider, model, ..., session_id, turn_id)`: 流式聊天，`callback` 签名为 `(chunk: str, done: bool) -> None`，返回完整文本 `str`
 - `embed(texts, provider, model)`: 文本嵌入，返回 `List[EmbeddingResponse]`
 
 *对话管理*:
@@ -373,14 +374,14 @@ class MyPlugin(IPlugin):
 - `delete_conversation(conversation_id)`: 删除对话
 
 *工具调用*:
-- `chat_with_tools(messages, provider, model, max_turns, temperature)`: 带工具调用的对话，返回 `ToolChatResult`
-- `chat_with_tools_stream(messages, callback, ...)`: 流式版本，返回 `ToolChatResult`
+- `chat_with_tools(messages, provider, model, max_turns, temperature, session_id, turn_id)`: 带工具调用的对话，返回 `ToolChatResult`
+- `chat_with_tools_stream(messages, callback, ..., session_id, turn_id)`: 流式版本，返回 `ToolChatResult`
 - `get_tool_executor()`: 获取工具调用执行器
 - `get_shared_tool_registry()`: 获取共享工具注册表
 
 *多模态*:
-- `generate_image(prompt, provider, model, size, quality)`: 图像生成，返回 `ImageResult`
-- `text_to_speech(text, provider, model, voice)`: 语音合成，返回 `AudioResult`
+- `generate_image(prompt, provider, model, size, quality, session_id, turn_id)`: 图像生成，返回 `ImageResult`
+- `text_to_speech(text, provider, model, voice, session_id, turn_id)`: 语音合成，返回 `AudioResult`
 
 *实例与模型查询*:
 - `list_providers()`: 列出所有 Provider 实例信息（`List[ProviderInfo]`，不含 api_key）
@@ -392,6 +393,17 @@ class MyPlugin(IPlugin):
 - `get_usage_stats(conversation_id)`: 获取用量统计
 - `validate_provider(provider)`: 验证 Provider 配置是否有效
 - `last_stream_response`（property）: 最近一次流式请求的聚合响应
+
+### Request Runtime 关联
+
+`LLMPluginService` 的直接聊天和工具调用方法接受可选的 `session_id`、`turn_id`。
+对话方法会由 `ConversationManager` 自动以 `conversation_id` 作为 Session，并为每次
+消息生成 Turn。图像生成和语音合成也经过同一个 Request Runtime。
+
+每次逻辑调用都有 `request_id`，每次实际发送尝试都有独立的 `attempt_id`。失败、
+取消、无 Usage 和流式中断仍保留请求记录。旧的 `UsageInfo`、`UsageRecord` 和
+`Conversation` 继续作为兼容视图，规范化字段、来源和历史费用语义见
+[LLM Request 与 Usage 契约](../llm-provider/request-usage-contract.md)。
 
 > **已移除的旧方法**：`get_provider` / `get_all_providers` / `get_raw_provider` / `get_cached_models` / `get_available_providers`（底层泄漏）；`load_image_as_base64` 迁至 `utils/image_utils.py`（纯文件工具）。旧插件迁移请对照 [LLM 集成指南](../../plugins/llm-integration-guide.md) 中的 `ILLMService` 用法改写调用。
 
@@ -475,6 +487,10 @@ svc = get_llm_plugin_service()
 | `get_default_provider_id(feature?)` | 默认实例解析结果 |
 | `get_usage_stats(conv_id?)` | 获取用量统计 |
 | `validate_provider(provider)` | 验证 Provider 配置 |
+
+直接 `chat`、`stream_chat`、`chat_with_tools` 和 `chat_with_tools_stream` 的
+`session_id`、`turn_id` 用于显式关联 Session/Turn。未传入时，直接调用不创建
+Session/Turn，ConversationManager 调用则自动创建并关联。
 
 **详细文档**: [LLM Provider API 参考](../llm-provider/api-reference.md)
 
