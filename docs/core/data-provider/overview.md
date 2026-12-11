@@ -316,7 +316,12 @@ SQLite 后端的表结构由 `db_metadata.schema_version`（字符串正整数�
 - 任何 dataclass 实例
 - tuple 作 `dict` key
 
-序列化使用 `orjson`（含 `OPT_NON_STR_KEYS` / `OPT_PASSTHROUGH_DATETIME` / `OPT_PASSTHROUGH_DATACLASS`），键只接受 `str/int/float/bool/None`（其它类型 key 抛错）。
+序列化使用 `meteorjson`（保留 orjson 兼容 API，含 `OPT_NON_STR_KEYS` /
+`OPT_PASSTHROUGH_DATETIME` / `OPT_PASSTHROUGH_DATACLASS`），键只接受
+`str/int/float/bool/None`（其它类型 key 抛错）。当前版本用于替代存在公开安全漏洞的
+上游 `orjson`，迁移期间的维护窗口和 API 兼容说明见
+[meteorjson PyPI 页面](https://pypi.org/project/meteorjson/) 与
+[Trail of Bits 安全公告](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)。
 
 > **JSON 应急后端（`INSTRUCTIONX_DATAPROVIDER_BACKEND=json`）的限制更宽松**：`bytes` / `datetime` / `tuple` 等会被 `json` 静默降级（如 `bytes → []`），调用方不会感知失败——数据已损坏。生产路径务必使用 SQLite 后端，让序列化失败尽早暴露。
 

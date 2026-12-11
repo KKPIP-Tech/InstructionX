@@ -200,7 +200,7 @@ CI 使用 Windows + Python 3.14，在任意分支 push、所有 PR、手动触�
 | PySide6 | >= 6.12.0 |
 | mcp | >= 1.30.0, < 2 |
 | requests / aiohttp | >= 2.32 / >= 3.14.5 |
-| orjson | >= 3.11.0, < 4 |
+| meteorjson | >= 3.13.0, < 4 |
 | matplotlib | >= 3.11.1 |
 | packaging | >= 23.0 |
 | qrcode[pil] | >= 7.4 |

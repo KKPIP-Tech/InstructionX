@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, Generator, Optional, Tuple
 from uuid import UUID
 
-import orjson
+import meteorjson
 
 from core.observability.instrumentation import measure_db_write
 
@@ -90,13 +90,13 @@ class _LRUCache:
 # ---------------------------------------------------------------------------
 
 def _raise_non_serializable(obj: Any) -> None:
-    """用于 orjson default 钩子，拒绝所有无法识别的类型。"""
+    """用于 meteorjson default 钩子，拒绝所有无法识别的类型。"""
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
 def _scan_non_json_types(obj: Any) -> None:
     """
-    递归扫描标准库 json 无法序列化、或 orjson 行为与标准库不一致的类型，
+    递归扫描标准库 json 无法序列化、或 meteorjson 行为与标准库不一致的类型，
     保持与当前 json 行为一致：
     - datetime / date / time
     - NaN / Inf
@@ -135,27 +135,27 @@ def _scan_non_json_types(obj: Any) -> None:
 
 
 def _serialize(value: Any) -> str:
-    """将 Python 对象序列化为 JSON 文本（使用 orjson），行为与标准库 json 一致。"""
+    """将 Python 对象序列化为 JSON 文本，行为与标准库 json 一致。"""
     try:
         _scan_non_json_types(value)
-        return orjson.dumps(
+        return meteorjson.dumps(
             value,
             option=(
-                orjson.OPT_NON_STR_KEYS
-                | orjson.OPT_PASSTHROUGH_DATETIME
-                | orjson.OPT_PASSTHROUGH_DATACLASS
+                meteorjson.OPT_NON_STR_KEYS
+                | meteorjson.OPT_PASSTHROUGH_DATETIME
+                | meteorjson.OPT_PASSTHROUGH_DATACLASS
             ),
             default=_raise_non_serializable,
         ).decode('utf-8')
-    except (TypeError, ValueError, orjson.JSONEncodeError) as e:
+    except (TypeError, ValueError, meteorjson.JSONEncodeError) as e:
         raise SQLiteBackendError(f"数据序列化失败: {e}")
 
 
 def _deserialize(text: str) -> Any:
-    """将 JSON 文本反序列化为 Python 对象（使用 orjson）。"""
+    """将 JSON 文本反序列化为 Python 对象。"""
     try:
-        return orjson.loads(text)
-    except (orjson.JSONDecodeError, TypeError, ValueError) as e:
+        return meteorjson.loads(text)
+    except (meteorjson.JSONDecodeError, TypeError, ValueError) as e:
         raise SQLiteBackendError(f"数据反序列化失败: {e}")
 
 

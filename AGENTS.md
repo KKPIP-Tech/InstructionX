@@ -31,7 +31,7 @@
 | PySide6 >= 6.12.0 | Qt GUI 框架与 Qt Canvas Painter（直接 Canvas / QRhi） |
 | requests >= 2.32 / aiohttp >= 3.14.5 | HTTP / 异步 HTTP（aiohttp 设安全最低版本） |
 | mcp >= 1.30.0, < 2 | MCP 协议（FastMCP） |
-| orjson | JSON 序列化（SQLite 后端） |
+| meteorjson >= 3.13.0, < 4 | SQLite 后端的 JSON 序列化，兼容 orjson API 的临时安全替代包 |
 | matplotlib >= 3.11.1 | 用量统计与 UIKit MarkdownView LaTeX 公式渲染（math_render 异步渲染中枢）使用；旧用量面板图表曾使用，现用量面板已改用 UIKit 原生图表引擎 |
 | packaging | 插件依赖版本检查 |
 | qrcode[pil] >= 7.4 | InstructionX_UIKit 组件库 QRCodeView 组件依赖 |
