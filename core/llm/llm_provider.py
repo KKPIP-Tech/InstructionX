@@ -48,7 +48,7 @@ from .providers import get_adapter_class, PROVIDER_REGISTRY
 from .exceptions import ConfigurationError
 from .model_schema import CAPABILITY_EMBEDDING
 from .usage_record_store import get_usage_record_store
-from .types import UsageRecord, DEFAULT_PROVIDER
+from .types import AudioResult, ImageResult, UsageRecord, DEFAULT_PROVIDER
 from .provider_supervisor import ProviderSupervisor, ProviderCheckResult
 from .request_record_store import get_request_record_store
 from .request_runtime import RequestRuntime, RuntimeRequest
@@ -1323,7 +1323,7 @@ class LLMProvider:
         session_id: Optional[str] = None,
         turn_id: Optional[str] = None,
         **kwargs,
-    ):
+    ) -> ImageResult:
         """通过 Request Runtime 生成图像。"""
         provider, provider_instance = self._resolve_capability_provider(provider)
         method = getattr(provider_instance, "generate_image", None)
@@ -1363,7 +1363,7 @@ class LLMProvider:
         session_id: Optional[str] = None,
         turn_id: Optional[str] = None,
         **kwargs,
-    ):
+    ) -> AudioResult:
         """通过 Request Runtime 合成语音。"""
         provider, provider_instance = self._resolve_capability_provider(provider)
         method = getattr(provider_instance, "text_to_speech", None)
