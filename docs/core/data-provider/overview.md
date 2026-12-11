@@ -322,6 +322,8 @@ SQLite 后端的表结构由 `db_metadata.schema_version`（字符串正整数�
 上游 `orjson`，迁移期间的维护窗口和 API 兼容说明见
 [meteorjson PyPI 页面](https://pypi.org/project/meteorjson/) 与
 [Trail of Bits 安全公告](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)。
+项目依赖同时启用 `meteorjson[orjson]` 兼容 extra，为仍随源码分发的旧版 Setup 二进制
+提供 `import orjson` 到 `meteorjson` 的导入映射。框架 Python 源码不再导入 `orjson`。
 
 > **JSON 应急后端（`INSTRUCTIONX_DATAPROVIDER_BACKEND=json`）的限制更宽松**：`bytes` / `datetime` / `tuple` 等会被 `json` 静默降级（如 `bytes → []`），调用方不会感知失败——数据已损坏。生产路径务必使用 SQLite 后端，让序列化失败尽早暴露。
 

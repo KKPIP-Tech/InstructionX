@@ -320,7 +320,7 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 | PySide6 | Qt GUI framework | >= 6.12.0 |
 | mcp | MCP protocol (FastMCP) | >= 1.30.0, < 2 |
 | requests / aiohttp | HTTP / async HTTP | >= 2.32 / >= 3.14.5 |
-| meteorjson | High-performance JSON serialization with an orjson-compatible API | >= 3.13.0, < 4 |
+| meteorjson[orjson] | High-performance JSON serialization with an orjson-compatible API and a compatibility import layer for bundled Setup binaries | >= 3.13.0, < 4 |
 | matplotlib | Usage statistics and UIKit MarkdownView LaTeX formula rendering | >= 3.11.1 |
 | packaging | Plugin dependency version checking | >= 23.0 |
 | qrcode[pil] | UIKit QRCodeView component | >= 7.4 |
