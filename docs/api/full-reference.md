@@ -49,6 +49,12 @@ from core.llm import get_llm_plugin_service
 
 # LLM 数据类型（也可从 core.interfaces 导入，推荐方式）
 from core.llm import Message, ChatResponse, EmbeddingResponse, ModelInfo, UsageInfo
+from core.llm import (
+    UsageSource, RequestStatus, AttemptStatus, LLMOperation,
+    LLMUsage, RequestConfigSnapshot, LLMRequestRecord, LLMRequestAttempt,
+    LLMSessionRecord, LLMTurnRecord, RequestRecordStore,
+    RequestRuntime, RuntimeRequest, LLMAnalytics,
+)
 
 # LLM 服务层数据类型
 from core.llm import (
@@ -362,7 +368,7 @@ from core.interfaces import ILocalizationFacade
 | `async_chat(messages, provider, model, temperature, max_tokens, **kwargs)` | 异步聊天 | ChatResponse |
 | `async_stream_chat(messages, provider, model, temperature, max_tokens, **kwargs)` | 异步流式聊天 | AsyncIterator |
 | `embed(texts, provider, model, **kwargs)` | 文本嵌入 | List[EmbeddingResponse] |
-| `async_embed(texts, provider, model)` | 异步文本嵌入 | List[EmbeddingResponse] |
+| `async_embed(texts, provider, model, **kwargs)` | 异步文本嵌入 | List[EmbeddingResponse] |
 | `get_models(provider)` | 获取模型列表 | Dict[str, List[ModelInfo]] |
 | `refresh_provider_models(provider_name, force)` | 刷新指定 Provider 模型 | List[ModelInfo] |
 | `refresh_all_models(force)` | 刷新所有模型 | Dict[str, List[ModelInfo]] |
@@ -382,6 +388,22 @@ from core.interfaces import ILocalizationFacade
 | `close()` | 关闭所有提供商连接 | None |
 | `config` | 配置管理器 | LLMConfig |
 | `available_providers` | 支持的适配器类型列表（`PROVIDER_REGISTRY` 的键，如 minimax/siliconflow/glm/ollama/openai/openai-compatible，非已配置实例 id） | List[str] |
+
+`chat`、`stream_chat`、`async_chat`、`async_stream_chat` 和 `embed` 的
+`**kwargs` 可以接收 `session_id`、`turn_id` 和 `request_id`。其中前两项关联
+Session/Turn，后一项用于传入调用方生成的逻辑请求 ID。调用未传入时由 Request
+Runtime 自动生成。`async_stream_chat` 被调用方提前关闭时仍会持久化取消状态。
+
+### 5.1.1 Request Runtime 与 Analytics
+
+每次同步、异步、流式、Embedding、图像生成和语音合成调用都会进入 Request
+Runtime。逻辑请求使用 `request_id`，每次实际发送尝试使用独立的 `attempt_id`。
+请求和 Attempt 写入 `data/llm_requests.db`，失败、取消、无 Usage 和流式中断均保留
+记录。`LLMAnalytics` 只读查询 Session、Turn、Request 和日聚合数据。
+
+`LLMUsage` 遵循 `None` 表示未知、`0` 表示明确为零的语义。缓存、Reasoning、费用
+和来源字段不使用当前配置回填历史请求，详情见
+[LLM Request 与 Usage 契约](../core/llm-provider/request-usage-contract.md)。
 
 ### 5.2 异常类
 
@@ -411,15 +433,15 @@ from core.interfaces import ILocalizationFacade
 | `create_conversation(system_prompt?, provider?, model?, metadata?)` | 创建对话 | str (conv_id) |
 | `send_message(conv_id, content, images?, model?, provider?, ...)` | 同步发送消息（model/provider 为临时覆盖，不改会话绑定） | str (回复内容) |
 | `stream_send_message(conv_id, content, callback?, model?, provider?, ...)` | 流式发送消息 | str (回复内容) |
-| `chat(messages, provider?, model?, ...)` | 直接 chat（无对话状态） | ChatResponse |
-| `stream_chat(messages, callback, provider?, ...)` | 流式 chat（无对话状态），callback 签名为 `(chunk: str, done: bool)` | str (完整文本) |
-| `chat_with_tools(messages, provider?, model?, max_turns?, ...)` | 工具调用循环 | ToolChatResult |
-| `chat_with_tools_stream(messages, callback, provider?, ...)` | 流式工具调用（tool_calls 从聚合响应提取，多轮循环正常执行） | ToolChatResult |
+| `chat(messages, provider?, model?, ..., session_id?, turn_id?)` | 直接 chat（无对话状态），可关联 Session/Turn | ChatResponse |
+| `stream_chat(messages, callback, provider?, ..., session_id?, turn_id?)` | 流式 chat（无对话状态），callback 签名为 `(chunk: str, done: bool)` | str (完整文本) |
+| `chat_with_tools(messages, provider?, model?, max_turns?, ..., session_id?, turn_id?)` | 工具调用循环，可让同一 Turn 关联多次模型请求 | ToolChatResult |
+| `chat_with_tools_stream(messages, callback, provider?, ..., session_id?, turn_id?)` | 流式工具调用（tool_calls 从聚合响应提取，多轮循环正常执行） | ToolChatResult |
 | `get_tool_executor()` | 获取工具调用执行器 | ToolCallExecutor |
 | `get_shared_tool_registry()` | 获取共享工具注册表 | ToolRegistry |
 | `embed(texts, provider?, model?)` | 向量嵌入 | List[EmbeddingResponse] |
-| `generate_image(prompt, provider?, model?, size?, quality?)` | 图像生成 | ImageResult |
-| `text_to_speech(text, provider?, model?, voice?)` | 文本转语音 | AudioResult |
+| `generate_image(prompt, provider?, model?, size?, quality?, session_id?, turn_id?)` | 图像生成并写入 Request Runtime | ImageResult |
+| `text_to_speech(text, provider?, model?, voice?, session_id?, turn_id?)` | 文本转语音并写入 Request Runtime | AudioResult |
 | `list_providers()` | 列出所有 Provider 实例信息（不含 api_key） | List[ProviderInfo] |
 | `get_models(provider="default")` | 获取单实例模型列表 | List[ModelInfo] |
 | `resolve_provider_id(provider)` | 解析 "default" 为实际实例 id | str |
@@ -428,7 +450,7 @@ from core.interfaces import ILocalizationFacade
 | `validate_provider(provider)` | 验证 Provider 配置 | Tuple[bool, str] |
 | `last_stream_response` (property) | 最近一次流式请求的聚合响应 | Optional[ChatResponse] |
 | `last_stream_metrics` (property) | 首 token、总耗时和中断原因（按线程隔离） | Dict[str, Any] |
-| `request_timeout` / `request_id`（kwargs） | 请求级超时和 X-Request-ID，不改变共享 Provider 配置，重试复用 ID | 按调用生效 |
+| `request_timeout` / `request_id` / `session_id` / `turn_id`（kwargs） | 请求级超时、逻辑请求 ID 和 Session/Turn 关联，不改变共享 Provider 配置，重试复用逻辑请求 ID | 按调用生效 |
 
 > 已移除：`get_provider` / `get_all_providers` / `get_raw_provider` / `get_cached_models` / `get_available_providers` / `load_image_as_base64`（后者迁至 `utils/image_utils.py`）。
 
@@ -844,8 +866,8 @@ task_id = task_manager.register_scheduled_task(
 
 | 方法 | 说明 |
 |------|------|
-| `chat(messages, provider, model, temperature, max_tokens, tools)` | 同步聊天，返回 `ChatResponse` |
-| `stream_chat(messages, callback, provider, model, ...)` | 流式聊天（同步），`callback` 签名为 `(chunk: str, done: bool) -> None`，返回完整文本 `str` |
+| `chat(messages, provider, model, temperature, max_tokens, tools, session_id, turn_id)` | 同步聊天，返回 `ChatResponse` |
+| `stream_chat(messages, callback, provider, model, ..., session_id, turn_id)` | 流式聊天（同步），`callback` 签名为 `(chunk: str, done: bool) -> None`，返回完整文本 `str` |
 | `embed(texts, provider, model)` | 文本嵌入，返回 `List[EmbeddingResponse]` |
 | `create_conversation(system_prompt, provider, model, metadata)` | 创建新对话，返回对话 ID |
 | `send_message(conv_id, content, images, temperature, max_tokens, model, provider)` | 同步发送消息（model/provider 临时覆盖），返回内容 `str` |
@@ -855,10 +877,10 @@ task_id = task_manager.register_scheduled_task(
 | `delete_conversation(conv_id)` | 删除对话 |
 | `get_tool_executor()` | 获取工具执行器 |
 | `get_shared_tool_registry()` | 获取共享工具注册表 |
-| `chat_with_tools(...)` | 带工具调用的对话，返回 `ToolChatResult` |
-| `chat_with_tools_stream(...)` | 流式工具调用对话，返回 `ToolChatResult` |
-| `generate_image(...)` | 图像生成，返回 `ImageResult` |
-| `text_to_speech(...)` | 语音合成，返回 `AudioResult` |
+| `chat_with_tools(..., session_id, turn_id)` | 带工具调用的对话，返回 `ToolChatResult` |
+| `chat_with_tools_stream(..., session_id, turn_id)` | 流式工具调用对话，返回 `ToolChatResult` |
+| `generate_image(..., session_id, turn_id)` | 图像生成，返回 `ImageResult` |
+| `text_to_speech(..., session_id, turn_id)` | 语音合成，返回 `AudioResult` |
 | `list_providers()` | 列出所有 Provider 实例信息，返回 `List[ProviderInfo]` |
 | `get_models(provider="default")` | 获取单实例模型列表，返回 `List[ModelInfo]` |
 | `resolve_provider_id(provider)` | 解析实例引用为实际实例 id |

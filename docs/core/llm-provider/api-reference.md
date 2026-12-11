@@ -793,7 +793,7 @@ def chat(
 - `temperature`: 温度参数（可选，`None` 表示不指定，不写入 payload）
 - `max_tokens`: 最大生成 token 数（可选）
 - `conversation_id`: 关联的对话 ID（用于用量记录关联，可选）
-- `**kwargs`: 其他 Provider 特定参数（为 `None` 的值会被剔除；`tools` 为 Function Calling 工具定义列表，格式符合 OpenAI Function Calling 规范）
+- `**kwargs`: 其他 Provider 特定参数（为 `None` 的值会被剔除；`tools` 为 Function Calling 工具定义列表，格式符合 OpenAI Function Calling 规范）。其中 `session_id`、`turn_id` 可用于显式关联 Request Runtime 的 Session/Turn，`request_id` 可用于传入调用方生成的逻辑请求 ID。
 
 **返回**:
 - `ChatResponse`: 聊天响应对象，包含以下属性：
@@ -939,7 +939,7 @@ def stream_chat(
 - `max_tokens`: 最大 token 数
 - `callback`: 流式回调 `(chunk_text: str, done: bool)`，每块调用一次；流正常结束但未出现 finish_reason 块时补发一次 `("", True)`
 - `conversation_id`: 关联的对话 ID（可选）
-- `**kwargs`: 其他参数（为 `None` 的值会被剔除）
+- `**kwargs`: 其他参数（为 `None` 的值会被剔除）。其中 `session_id`、`turn_id` 可用于显式关联 Request Runtime 的 Session/Turn，`request_id` 可用于传入调用方生成的逻辑请求 ID。
 
 **返回**:
 - `str`：拼接后的完整响应文本；聚合后的完整响应（含 tool_calls / usage）存放在 `last_stream_response`
@@ -978,7 +978,7 @@ def embed(
 - `texts`: 文本或文本列表
 - `provider`: Provider 名称
 - `model`: 模型名称
-- `**kwargs`: 其他参数
+- `**kwargs`: 其他参数。`session_id`、`turn_id` 和 `request_id` 会被 Request Runtime 消费，用于关联 Session/Turn 和逻辑请求。
 
 **返回**:
 - `List[EmbeddingResponse]`: 嵌入响应列表
@@ -1020,7 +1020,7 @@ async def async_chat(
 
 发送聊天请求（异步）。
 
-**参数**: 同 `chat()`
+**参数**: 同 `chat()`。异步入口通过 `**kwargs` 接收 `session_id`、`turn_id` 和 `request_id`，并使用同一 Request Runtime 记录生命周期。
 
 **返回**:
 - `ChatResponse`: 聊天响应
@@ -1057,7 +1057,7 @@ async def async_stream_chat(
 
 发送流式聊天请求（异步）。
 
-**参数**: 同 `stream_chat()`
+**参数**: 同 `stream_chat()`。异步入口通过 `**kwargs` 接收 `session_id`、`turn_id` 和 `request_id`，流被调用方提前关闭时仍会写入取消状态的 Request 记录。
 
 **返回**:
 - 异步迭代器 `AsyncIterator[ChatResponse]`
@@ -1094,7 +1094,7 @@ async def async_embed(
 
 发送嵌入请求（异步）。
 
-**参数**: 同 `embed()`
+**参数**: 同 `embed()`。异步入口通过 `**kwargs` 接收 `session_id`、`turn_id` 和 `request_id`，并使用同一 Request Runtime 记录生命周期。
 
 **返回**:
 - `List[EmbeddingResponse]`: 嵌入响应列表
@@ -1466,6 +1466,10 @@ def send_message(
 | `model` | `Optional[str]` | 临时覆盖本次调用的模型（不修改会话绑定） |
 | `provider` | `Optional[str]` | 临时覆盖本次调用的实例 id（不修改会话绑定） |
 
+每次调用由 `ConversationManager` 自动生成一个稳定的 `turn_id`，并以
+`conversation_id` 作为 Request Runtime 的默认 `session_id`。插件无需自行生成
+这两个关联 ID。
+
 **示例**:
 ```python
 reply = svc.send_message(conv_id, "解释这段代码")
@@ -1527,6 +1531,9 @@ def stream_send_message(
 
 流式发送消息，逐 chunk 调用 callback（接收 `StreamChunk`）。返回完整的 LLM 响应内容。`model` / `provider` 为临时覆盖参数（不修改会话绑定）。
 
+`ConversationManager` 会为本次流式消息自动生成 `turn_id`，流式生成器中断或调用失败
+时仍保留对应 Request 记录。
+
 **示例**:
 ```python
 def on_chunk(chunk):
@@ -1561,6 +1568,8 @@ def chat(
     temperature: Optional[float] = None,
     max_tokens: Optional[int] = None,
     tools: Optional[List[Dict]] = None,
+    session_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> ChatResponse
 ```
 
@@ -1584,6 +1593,8 @@ def stream_chat(
     temperature: Optional[float] = None,
     max_tokens: Optional[int] = None,
     tools: Optional[List[Dict]] = None,
+    session_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> str
 ```
 
@@ -1600,6 +1611,8 @@ def chat_with_tools(
     model: str = "default",
     max_turns: int = 5,
     temperature: Optional[float] = None,
+    session_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> ToolChatResult
 ```
 
@@ -1729,6 +1742,8 @@ def chat_with_tools_stream(
     model: str = "default",
     max_turns: int = 5,
     temperature: Optional[float] = None,
+    session_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> ToolChatResult
 ```
 
@@ -1775,6 +1790,8 @@ def generate_image(
     model: Optional[str] = None,
     size: str = "1024x1024",
     quality: str = "standard",
+    session_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> ImageResult
 ```
 
@@ -1788,6 +1805,8 @@ def text_to_speech(
     provider: str = "default",
     model: Optional[str] = None,
     voice: Optional[str] = None,
+    session_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> AudioResult
 ```
 
