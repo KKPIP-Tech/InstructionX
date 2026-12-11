@@ -319,8 +319,12 @@ def _apply_snapshot_pricing(usage: LLMUsage, pricing_snapshot: Optional[dict]) -
     input_price = pricing_snapshot.get("input_price_per_1m")
     output_price = pricing_snapshot.get("output_price_per_1m")
     input_tokens = usage.derived_input_total()
-    input_cost = _token_cost(input_tokens, input_price)
-    output_cost = _token_cost(usage.output_tokens, output_price)
+    input_cost = usage.input_cost
+    output_cost = usage.output_cost
+    if input_cost is None:
+        input_cost = _token_cost(input_tokens, input_price)
+    if output_cost is None:
+        output_cost = _token_cost(usage.output_tokens, output_price)
     total_cost = _sum_known(input_cost, output_cost)
     if input_cost is None and output_cost is None:
         return usage
