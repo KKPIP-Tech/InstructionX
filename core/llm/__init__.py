@@ -73,12 +73,17 @@ from .request_types import (
     LLMUsage,
     RequestConfigSnapshot,
     RequestStatus,
+    SessionStatus,
+    TurnStatus,
+    LLMSessionRecord,
+    LLMTurnRecord,
     UsageSource,
     calculate_decode_speed,
     calculate_duration_ms,
 )
 from .request_record_store import RequestRecordStore, get_request_record_store
 from .request_runtime import RequestRuntime, RuntimeRequest
+from .analytics import LLMAnalytics, RequestAnalyticsPoint, RequestAnalyticsSummary
 
 # 新增：用量记录持久化
 from .usage_record_store import UsageRecordStore, get_usage_record_store
@@ -140,12 +145,19 @@ __all__ = [
     "RequestConfigSnapshot",
     "LLMRequestRecord",
     "LLMRequestAttempt",
+    "SessionStatus",
+    "TurnStatus",
+    "LLMSessionRecord",
+    "LLMTurnRecord",
     "calculate_duration_ms",
     "calculate_decode_speed",
     "RequestRecordStore",
     "get_request_record_store",
     "RequestRuntime",
     "RuntimeRequest",
+    "LLMAnalytics",
+    "RequestAnalyticsPoint",
+    "RequestAnalyticsSummary",
     # 用量记录持久化
     "UsageRecordStore",
     "get_usage_record_store",

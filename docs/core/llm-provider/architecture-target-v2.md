@@ -1,6 +1,7 @@
 # InstructionX LLM 2.0 目标架构
 
-> 状态：分阶段实施中。P1 契约层和 P2 Request Runtime 已落地，Session/Turn、Analytics 和 UI 仍按后续阶段实施。
+> 状态：分阶段实施中。P1 契约层、P2 Request Runtime、P3 Usage 归一化和
+> P5 Session/Turn、工具调用关联已落地，UI 三级统计和协议扩展仍按后续阶段实施。
 >
 > 本文描述请求级 Runtime、Session、Turn、Usage Analytics 的目标结构，并标注
 > 已经落地的运行时边界。当前已实现行为仍以代码和对应 API 文档为准。
@@ -32,10 +33,10 @@ Session
 | Provider Registry | Provider 实例、协议、模型目录和能力描述 |
 | Request Runtime | `core/llm/request_runtime.py` 负责请求生命周期、流式指标、取消、错误和 Attempt |
 | Protocol Adapter | 协议请求、响应和 Usage 解析 |
-| Session Context | Session、Turn、消息和工具链路关联 |
-| Usage Normalizer | Token、缓存、Reasoning、费用和来源规范化 |
+| Session Context | `LLMSessionRecord`、`LLMTurnRecord` 与 Conversation ID、Turn ID 关联 |
+| Usage Normalizer | `RequestRuntime.normalize_usage` 负责 Token、缓存、Reasoning、费用和来源规范化 |
 | Persistence | `core/llm/request_record_store.py` 以独立 SQLite WAL 数据库增量持久化 Request 和 Attempt |
-| Usage Analytics | Session、Turn、Request 的统计查询 |
+| Usage Analytics | `LLMAnalytics` 提供 Session、Turn、Request 的只读统计查询 |
 
 这些是逻辑职责边界，不要求为每个职责创建一套继承体系。现有
 `LLMProvider`、`ConversationManager`、`UsageRecordStore` 和 Provider 适配器
@@ -108,10 +109,10 @@ schema 变更必须新增迁移。旧数据不被重新解释为缺失的精细 
 1. 冻结公共接口和旧数据兼容边界。
 2. 建立 `LLMUsage`、`LLMRequestRecord` 和 `LLMRequestAttempt`。
 3. 接入同步、异步和流式 Request Runtime（已完成 P2）。
-4. 持久化 Request 和 Attempt（已完成 P2，查询 API 仍在完善）。
-5. 统一 Provider Usage、缓存和费用来源。
-6. 建立 Session、Turn 和工具调用关联。
-7. 提供 Analytics 查询接口。
+4. 持久化 Request 和 Attempt（已完成 P2）。
+5. 统一 Provider Usage、缓存和费用来源（已完成 P3）。
+6. 建立 Session、Turn 和工具调用关联（已完成）。
+7. 提供 Analytics 查询接口（已完成基础查询，UI 接入仍在完善）。
 8. 在现有 UsagePanel 上增加三级统计。
 9. 增加协议 Adapter 和 Custom Provider 能力。
 
@@ -131,3 +132,12 @@ P2 当前入口覆盖 `LLMProvider.chat`、`stream_chat`、`embed`、`async_chat
 `async_stream_chat` 和 `async_embed`。同步/异步 BaseProvider 的重试回调会为
 重试创建新的本地 Attempt，远端 request ID 仍可保持同一逻辑请求关联。旧的
 `UsageRecordStore` 写入路径继续保留，用于兼容既有用量面板和插件调用。
+
+P3 的 Provider Usage 读取保留缓存字段、Reasoning Token、费用来源和未知值。
+当 Provider 没有费用但请求快照有完整定价时，Runtime 以快照计算费用并标记
+`reconstructed`。P5 在 ConversationManager 的同步和流式轮次生成 Turn ID，
+工具循环可以显式复用 Turn ID。请求开始时原子递增 Session/Turn 计数，终态
+同步到 Turn 记录，并累计 Request 的工具调用数量。`LLMAnalytics` 提供
+Session、Turn、Request 查询与汇总，对未知 Usage、TTFT、Decode 速度和缓存
+命中率保持 `None`，不把缺失数据当成零。图像生成和语音合成也通过同一个
+Runtime 获得 Request ID。

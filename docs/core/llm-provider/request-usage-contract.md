@@ -1,7 +1,7 @@
 # LLM Request 与 Usage 契约
 
-> 状态：分阶段实施中。`LLMUsage`、Request/Attempt 序列化、SQLite 持久化和
-> LLMProvider 入口接入已完成，Usage 归一化和 Analytics 查询仍在后续阶段。
+> 状态：P1 契约层、P2 Request Runtime、P3 Usage 归一化、P5
+> Session/Turn 关联和基础 Analytics 已落地。三级用量界面仍按后续阶段接入。
 >
 > 本文规定请求级统计的字段语义。当前代码中的旧 `UsageInfo` 和
 > `UsageRecord` 通过兼容层继续使用。
@@ -16,7 +16,8 @@
 
 Request 开始时立即写入 `data/llm_requests.db`，后续状态更新使用同一
 `request_id` upsert。异常、取消、无 Usage 和流式中断都保留 Request 行，
-Attempt 行记录已完成或失败的实际发送。
+Attempt 行记录已完成、失败、取消或重试中的实际发送。同步、异步、流式、
+Embedding、图像生成和语音合成入口都经过 Request Runtime。
 
 | 字段 | 含义 |
 |---|---|
@@ -27,6 +28,20 @@ Attempt 行记录已完成或失败的实际发送。
 | `provider_id` | 请求发生时解析出的 Provider 实例 ID |
 | `model_id` | 请求发生时使用的模型 ID |
 | `status` | 创建、执行中、成功、失败、取消或部分完成 |
+| `tool_call_count` | 该 Request 响应声明的工具调用数量 |
+| `retry_count` | 该 Request 产生的重试次数 |
+
+### 1.1 Session 与 Turn
+
+`session_id` 默认复用 Conversation ID。ConversationManager 的每次同步或流式
+发送会生成一个稳定的 `turn_id`，同一 Turn 内的工具循环可以显式复用该 ID。
+Request 开始时，Runtime 以单事务创建或递增 Session、Turn 的请求计数。终态
+写回 Turn，并把 Request 的工具调用数量累加到 Turn。独立调用也可以只提供
+`session_id`，此时只维护 Session 统计。
+
+`LLMAnalytics` 提供 `get_session`、`list_sessions`、`get_turn`、`list_turns`、
+`list_requests`、`summarize` 和 `daily` 查询。Analytics 只读请求级数据库，
+不修改历史记录。
 
 ## 2. Token 语义
 
@@ -107,8 +122,14 @@ End-to-End Speed = output_tokens / Total Latency
 请求快照保存请求开始时可取得的模型定价字段和配置版本。价格缺失时保留
 不可用语义，后续 Analytics 不得用当前配置回填历史费用。
 
-历史请求费用不随当前模型价格修改而变化。Provider 报告费用时标记为
-Provider Reported，框架根据价格和 Token 计算时标记为 Estimated。
+历史请求费用不随当前模型价格修改而变化。Provider 报告费用时保留
+`provider_reported`。Provider 没有报告总费用、而请求开始时的快照包含可解析
+价格时，Runtime 根据快照计算并标记为 `reconstructed`。价格缺失、非法或
+Token 不完整时保留费用为不可用。请求完成后不会读取当前配置回填历史费用。
+
+`RequestAnalyticsSummary` 对输入、输出、总 Token、费用、TTFT、延迟、Decode
+速度和缓存命中率分别只汇总已知值。没有任何已知值时返回 `None`，明确的零
+仍保留为零。缓存命中率只使用 `cache_metrics_available` 为真的记录。
 
 ## 7. 隐私和安全
 
@@ -123,4 +144,18 @@ Provider Reported，框架根据价格和 Token 计算时标记为 Estimated。
 旧 `UsageInfo` 的 `cache_creation_tokens` 对应新契约的候选
 `cache_write_tokens`。只有旧记录同时明确提供缓存读取和缓存写入时，才可
 计算 `uncached_input_tokens`。其余旧记录保留 `input_total_tokens`，并将
-来源标记为 `legacy`。
+来源标记为 `legacy`。新增的 `UsageInfo` 字段都追加在旧字段之后，旧插件按
+位置构造仍保持兼容。
+
+## 9. 配置变更与生命周期
+
+Request 开始时会持有当前 Provider 实例的生命周期租约。配置热更新会把旧实例
+标记为退休并创建新实例，进行中的请求继续使用旧实例，租约释放后旧实例才
+关闭。新请求使用新的配置快照。若 Provider 重试，逻辑 Request ID 保持不变，
+每次实际发送由 Runtime 创建新的本地 Attempt ID。
+
+## 10. 失败、取消与流式中断
+
+底层异常、任务取消、调用方关闭异步流和流式生成器中断都会写入 Request 终态。
+已经取得的部分 Usage 会随失败、取消或部分完成状态保存。Provider 没有 Usage
+时仍保留 Request 与 Attempt，Usage 字段保持 `None`。

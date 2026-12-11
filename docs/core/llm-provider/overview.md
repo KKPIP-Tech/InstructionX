@@ -27,6 +27,13 @@
 
 **历史**: 原架构中插件直接访问 `LLMProvider` 单例。为解决无对话历史管理、Tool Use 门槛高、流式输出复杂等问题，重构新增了 LLM Plugin Service Layer。
 
+**请求级运行时**: 当前调用链由 `RequestRuntime` 统一记录逻辑 Request、重试
+Attempt、Session/Turn 关联、流式首 Token 时间和规范化 Usage。记录存储在独立
+的 `data/llm_requests.db`，旧 `UsageInfo`、`UsageRecord`、`Conversation` 和
+插件门面继续通过兼容层工作。配置热更新会延迟关闭仍被进行中请求持有的
+Provider 实例。请求级字段和 Analytics 查询契约见
+[`request-usage-contract.md`](request-usage-contract.md)。
+
 ---
 
 ## 2. 核心特性

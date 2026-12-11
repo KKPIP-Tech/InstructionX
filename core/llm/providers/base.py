@@ -66,6 +66,23 @@ def _keyword_in_model(model_id: str, keyword: str) -> bool:
     return re.search(pattern, model_id.lower()) is not None
 
 
+def _usage_detail(usage: Dict[str, Any], key: str) -> Any:
+    """从常见 input/output details 节点读取 Usage 字段。"""
+    for detail_key in ("prompt_tokens_details", "completion_tokens_details"):
+        details = usage.get(detail_key)
+        if isinstance(details, dict) and details.get(key) is not None:
+            return details[key]
+    return usage.get(key)
+
+
+def _first_value(*values: Any) -> Any:
+    """返回第一个明确存在的值，保留显式零。"""
+    for value in values:
+        if value is not None:
+            return value
+    return None
+
+
 class BaseProvider(ILLM):
     """LLM Provider 基类
 
@@ -630,16 +647,35 @@ class BaseProvider(ILLM):
         input_tokens = usage.get("prompt_tokens", usage.get("input_tokens"))
         output_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
         total_tokens = usage.get("total_tokens")
+        reasoning_tokens = _usage_detail(usage, "reasoning_tokens")
+        cache_write_tokens = _first_value(
+            usage.get("cache_creation_input_tokens"),
+            usage.get("cache_write_input_tokens"),
+            _usage_detail(usage, "cache_creation_tokens"),
+        )
 
         # 通过适配器提取缓存信息
         cache_info = self._parse_cache_info(response)
 
+        cache_read_tokens = (
+            cache_info.cached_tokens
+            if cache_info and cache_info.metrics_available
+            else _first_value(usage.get("cache_read_input_tokens"))
+        )
         return UsageInfo(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             total_tokens=total_tokens,
-            cache_read_tokens=cache_info.cached_tokens if cache_info else None,
-            cache_creation_tokens=None,
+            input_cost=usage.get("input_cost"),
+            output_cost=usage.get("output_cost"),
+            total_cost=usage.get("total_cost"),
+            cache_read_tokens=cache_read_tokens,
+            cache_creation_tokens=cache_write_tokens,
+            reasoning_tokens=reasoning_tokens,
+            source="provider_reported",
+            cache_metrics_available=(
+                cache_read_tokens is not None and cache_write_tokens is not None
+            ),
         )
 
     def _parse_models_response(self, response: Dict[str, Any]) -> List[ModelInfo]:

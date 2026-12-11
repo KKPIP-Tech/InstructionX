@@ -293,6 +293,8 @@ class LLMPluginService(ILLMService):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         tools: Optional[List[Dict]] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> ChatResponse:
         """直接发起 chat（无对话状态管理）
 
@@ -316,6 +318,10 @@ class LLMPluginService(ILLMService):
             call_kwargs["max_tokens"] = max_tokens
         if tools is not None:
             call_kwargs["tools"] = tools
+        if session_id is not None:
+            call_kwargs["session_id"] = session_id
+        if turn_id is not None:
+            call_kwargs["turn_id"] = turn_id
         return self._llm.chat(
             messages=msg_objs,
             provider=provider,
@@ -332,6 +338,8 @@ class LLMPluginService(ILLMService):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         tools: Optional[List[Dict]] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> str:
         """流式 chat（无对话状态管理）
 
@@ -356,6 +364,10 @@ class LLMPluginService(ILLMService):
             call_kwargs["max_tokens"] = max_tokens
         if tools is not None:
             call_kwargs["tools"] = tools
+        if session_id is not None:
+            call_kwargs["session_id"] = session_id
+        if turn_id is not None:
+            call_kwargs["turn_id"] = turn_id
         return self._llm.stream_chat(
             messages=msg_objs,
             callback=callback,
@@ -381,6 +393,8 @@ class LLMPluginService(ILLMService):
         model: str = DEFAULT_MODEL,
         max_turns: int = DEFAULT_MAX_TOOL_TURNS,
         temperature: Optional[float] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> ToolChatResult:
         """带有工具调用的对话
 
@@ -401,6 +415,8 @@ class LLMPluginService(ILLMService):
             model=model,
             max_turns=max_turns,
             temperature=temperature,
+            session_id=session_id,
+            turn_id=turn_id,
         )
 
     def chat_with_tools_stream(
@@ -411,6 +427,8 @@ class LLMPluginService(ILLMService):
         model: str = DEFAULT_MODEL,
         max_turns: int = DEFAULT_MAX_TOOL_TURNS,
         temperature: Optional[float] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> ToolChatResult:
         """流式版本的 chat_with_tools
 
@@ -427,6 +445,8 @@ class LLMPluginService(ILLMService):
             temperature=temperature,
             stream=True,
             stream_callback=_sc,
+            session_id=session_id,
+            turn_id=turn_id,
         )
 
     # ==================== 向量嵌入 ====================
@@ -463,6 +483,8 @@ class LLMPluginService(ILLMService):
         model: Optional[str] = None,
         size: str = "1024x1024",
         quality: str = "standard",
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> ImageResult:
         """图像生成
 
@@ -493,8 +515,9 @@ class LLMPluginService(ILLMService):
             raise NotImplementedError(
                 f"实例 '{resolved}' 不支持图像生成{hint}"
             )
-        result = p.generate_image(prompt=prompt, model=model,
-                                   size=size, quality=quality)
+        result = self._call_image_runtime(
+            p, prompt, resolved, model, size, quality, session_id, turn_id
+        )
         # 契约：provider 返回 types.ImageResult；兼容返回 dict 的旧实现
         if isinstance(result, ImageResult):
             if not result.provider:
@@ -516,6 +539,8 @@ class LLMPluginService(ILLMService):
         provider: str = DEFAULT_PROVIDER,
         model: Optional[str] = None,
         voice: Optional[str] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> AudioResult:
         """语音合成
 
@@ -545,7 +570,9 @@ class LLMPluginService(ILLMService):
             raise NotImplementedError(
                 f"实例 '{resolved}' 不支持语音合成{hint}"
             )
-        result = p.text_to_speech(text=text, model=model, voice=voice)
+        result = self._call_speech_runtime(
+            p, text, resolved, model, voice, session_id, turn_id
+        )
         # 契约：provider 返回 types.AudioResult；兼容返回 dict 的旧实现
         if isinstance(result, AudioResult):
             if not result.provider:
@@ -559,6 +586,56 @@ class LLMPluginService(ILLMService):
             duration_seconds=result.get("duration"),
             model=model or "",
             provider=resolved,
+        )
+
+    def _call_image_runtime(
+        self,
+        provider_instance,
+        prompt: str,
+        provider: str,
+        model: Optional[str],
+        size: str,
+        quality: str,
+        session_id: Optional[str],
+        turn_id: Optional[str],
+    ):
+        """优先走请求级 Runtime，并保留旧替身的直接调用兼容。"""
+        runtime = getattr(self._llm, "generate_image", None)
+        if runtime is None:
+            return provider_instance.generate_image(
+                prompt=prompt, model=model, size=size, quality=quality
+            )
+        return runtime(
+            prompt=prompt,
+            provider=provider,
+            model=model,
+            size=size,
+            quality=quality,
+            session_id=session_id,
+            turn_id=turn_id,
+        )
+
+    def _call_speech_runtime(
+        self,
+        provider_instance,
+        text: str,
+        provider: str,
+        model: Optional[str],
+        voice: Optional[str],
+        session_id: Optional[str],
+        turn_id: Optional[str],
+    ):
+        """优先走请求级 Runtime，并保留旧替身的直接调用兼容。"""
+        runtime = getattr(self._llm, "text_to_speech", None)
+        if runtime is None:
+            return provider_instance.text_to_speech(text=text, model=model, voice=voice)
+        return runtime(
+            text=text,
+            provider=provider,
+            model=model,
+            voice=voice,
+            session_id=session_id,
+            turn_id=turn_id,
         )
 
     # ==================== 实例与模型查询 ====================

@@ -313,7 +313,12 @@ core/
   llm/                      # LLM 框架
     llm_provider.py         # LLMProvider 单例：对话/流式/embedding/模型列表缓存、
                             #   adapter 分发、check_provider/check_model、配置版本惰性刷新、
-                            #   refresh_all_models 按注册顺序逐个刷新并顺序写缓存（timeout 仅兼容保留）
+                            #   refresh_all_models 按注册顺序逐个刷新并顺序写缓存（timeout 仅兼容保留）、
+                            #   请求级 Runtime、Provider 生命周期租约和 Analytics 门面
+    request_types.py        # LLMUsage、Request/Attempt、Session/Turn 和不可变配置快照
+    request_runtime.py      # Request 生命周期、重试 Attempt、取消/中断收尾、Usage 归一化
+    request_record_store.py # 独立 SQLite WAL 请求库：Request/Attempt/Session/Turn 持久化与查询
+    analytics.py            # 请求级只读统计：Session/Turn/Request、日聚合和未知值语义
     provider_supervisor.py  # 单 worker 模型刷新、真实健康结果、失败熔断与半开恢复
     model_schema.py         # 统一模型 schema：capabilities 闭集/normalize_model_entry/
                             #   merge_model_entries 三路合并/infer_model_group
@@ -322,7 +327,7 @@ core/
     plugin_service.py       # LLMPluginService 单例：插件侧门面（ILLMService 显式实现，
                             #   会话管理、工具调用、list_providers/get_models、定价热更新）
     tool_call_executor.py   # ToolRegistry（register/register_typed）+ ToolCallExecutor
-                            #   （工具调用多轮循环返回 ToolChatResult，默认 max_turns=5）
+                            #   （工具调用多轮循环返回 ToolChatResult，默认 max_turns=5，支持复用 Turn）
     conversation_manager.py # 会话生命周期、每会话串行轮次与增量消息计数
     conversation_sqlite_store.py # 会话与消息 SQLite 单事务迁移、按轮次提交与写回执
     usage_record_store.py   # 用量持久化门面：默认 SQLite、旧 JSON 兼容与结构化冲刷

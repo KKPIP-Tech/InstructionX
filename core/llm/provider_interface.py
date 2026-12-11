@@ -55,6 +55,9 @@ class UsageInfo:
     total_cost: Optional[float] = None
     cache_read_tokens: Optional[int] = None       # 从缓存读取的 token 数
     cache_creation_tokens: Optional[int] = None   # 写入缓存的 token 数
+    reasoning_tokens: Optional[int] = None        # 推理输出 token 子集
+    source: Optional[str] = None                  # Provider 报告来源标记
+    cache_metrics_available: Optional[bool] = None
 
 
 @dataclass
