@@ -49,7 +49,7 @@ Provider 实例。请求级字段和 Analytics 查询契约见
 | **并发支持** | 支持多个任务同时调用多个语言模型 |
 | **模型缓存** | API 获取的模型列表自动缓存到本地 JSON |
 | **流式输出** | 支持流式响应，按块处理 |
-| **多模态支持** | 部分 Provider 支持 Vision 图片理解 |
+| **多模态支持** | 支持 Vision 图片理解，以及由 Provider 能力决定的图像生成和语音合成 |
 | **Function Calling** | 支持工具调用，与外部系统集成 |
 
 ### 2.5.1 旧 7 参 `stream_send_message` 调用的废弃说明
@@ -373,9 +373,10 @@ for model in models:
 
 ---
 
-## 8. 对话管理（新增）
+## 8. 对话管理
 
-LLM 层重构新增了完整的对话管理能力，通过 `LLMPluginService` 和 `ConversationManager` 提供。
+`LLMPluginService` 和 `ConversationManager` 提供完整的对话管理能力，并把每次消息
+关联到 Request Runtime 的 Session/Turn。
 
 ### 8.1 核心能力
 
@@ -383,8 +384,8 @@ LLM 层重构新增了完整的对话管理能力，通过 `LLMPluginService` �
 |---|---|
 | **对话 CRUD** | 创建/获取/列出/删除对话，自动管理 conversation_id |
 | **自动历史追加** | send_message / stream_send_message 自动将用户消息和 LLM 回复追加到历史 |
-| **费用计算** | 基于 `DEFAULT_PRICING` 估算每次请求费用 |
-| **用量统计** | 按对话和全局维度统计 token、总费用、消息条数 |
+| **费用计算** | 优先保留 Provider 报告的费用，缺失时使用请求开始时的定价快照重构 |
+| **用量统计** | 兼容接口按对话和全局维度统计，`LLMAnalytics` 提供 Request、Session、Turn 查询 |
 
 ### 8.2 使用方式
 
@@ -414,7 +415,8 @@ print(f"Token: {stats.total_tokens}, 费用: {stats.total_cost}元")
 
 ### 8.3 持久化、并发与故障恢复
 
-用量默认写入 `data/llm_usage.db`，会话默认写入 `data/conversations.db`，均采用
+旧用量默认写入 `data/llm_usage.db`，会话默认写入 `data/conversations.db`，请求级
+Request、Attempt、Session、Turn 写入独立的 `data/llm_requests.db`。三类数据均采用
 SQLite WAL 和逐条/逐轮显式事务，不再在每次变更后全量重写 JSON。`durable=True`
 使用 `synchronous=FULL`，确保已确认事务在约定进程崩溃/断电模型下持久；
 `durable=False` 为 balanced 模式，使用 `synchronous=NORMAL`，性能更高但掉电时
@@ -428,6 +430,8 @@ JSON 路径仍保留异步 JSON 兼容行为，写失败保持 `_cache_dirty=Tru
 
 `ConversationManager` 仅提交尚未持久化的增量消息。同会话的同步和流式发送按完整
 用户/助手轮次串行执行，不同会话仍可并行；写库失败会显式抛出，不伪装保存成功。
+Request Runtime 在请求开始时保存配置和定价快照，配置热更新不会改变进行中请求的
+Provider 租约。失败、取消、无 Usage 和流式中断仍保留请求记录。
 
 ### 8.4 与旧 API 的区别
 
@@ -437,7 +441,7 @@ JSON 路径仍保留异步 JSON 兼容行为，写失败保持 `_cache_dirty=Tru
 | 上下文窗口 | 插件自行计算 token | 超出 `max_context` 时自动从最早的用户/助手消息截断 |
 | 工具调用 | 手动循环 | ToolCallExecutor 自动处理多轮循环（默认最多 `max_turns=5` 轮） |
 | 流式输出 | 自行实现 QThread | stream_send_message 一行搞定 |
-| 费用统计 | 无 | 自动累计 |
+| 费用统计 | 可直接查询 Request Runtime 或兼容用量记录 | 自动累计 Conversation 统计，并保留 Request/Attempt 明细 |
 
 ## 9. Function Calling
 
@@ -862,7 +866,7 @@ graph LR
     LLP --> PI
 ```
 
-相关辅助模块：`pricing.py`（DEFAULT_PRICING 定价表）、`secure_keys.py`（API Key 混淆存储）、`usage_record_store.py`（用量记录持久化）、`types_cache.py` / `cache_adapter.py`（缓存信息类型与适配）、`utils/image_utils.py`（图片转 base64 工具）。
+相关辅助模块：`pricing.py`（默认定价和快照重构）、`request_types.py` / `request_runtime.py` / `request_record_store.py` / `analytics.py`（请求级 Runtime、持久化与统计）、`secure_keys.py`（API Key 混淆存储）、`usage_record_store.py`（旧用量兼容持久化）、`types_cache.py` / `cache_adapter.py`（缓存信息类型与适配）、`utils/image_utils.py`（图片转 base64 工具）。
 
 ---
 
@@ -885,4 +889,5 @@ graph LR
 - [系统架构概述](../../architecture/overview.md)
 - [模块依赖关系](../../architecture/module-dependencies.md)（当前模块边界与依赖方向）
 - [MCP 协议模块概述](../mcp/overview.md)（`MCPClientManager` 将外部 MCP 工具注入 `ToolRegistry`）
-- [DataProvider 概述](../data-provider/overview.md)（用量持久化 `data/llm_usage.db`）
+- [LLM Request 与 Usage 契约](request-usage-contract.md)（Request、Attempt、Session、Turn 和 Usage 语义）
+- [DataProvider 概述](../data-provider/overview.md)（旧用量持久化 `data/llm_usage.db`）
