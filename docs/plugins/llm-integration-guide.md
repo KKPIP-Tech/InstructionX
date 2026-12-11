@@ -485,6 +485,26 @@ if not ok:
 
 ---
 
+## 请求级 Runtime 与用量关联
+
+插件门面中的直接 `chat`、`stream_chat`、`chat_with_tools` 和
+`chat_with_tools_stream` 接受可选的 `session_id`、`turn_id`，用于把多次模型调用
+归入同一个 Session 或 Turn。工具循环应在同一用户交互中复用同一个 `turn_id`。
+`ConversationManager` 会自动使用 `conversation_id` 作为 `session_id`，并为同步或
+流式消息生成稳定的 `turn_id`，插件无需自行生成。
+
+每次真实模型调用都会生成 `request_id`，Provider 重试时每次实际发送都有独立的
+`attempt_id`。请求开始即写入 `data/llm_requests.db`，失败、取消、无 Usage 和流式
+中断仍保留记录。图像生成和语音合成也经过同一个 Runtime。
+
+请求级查询通过底层 `LLMProvider.analytics` 提供，插件日常调用仍使用
+`get_usage_stats()` 获取兼容的 Conversation 统计。`UsageInfo` 和 `UsageRecord`
+继续保留给旧插件，`LLMUsage` 使用 `None` 表示未知，使用 `0` 表示明确为零，费用
+优先保留 Provider 报告值，缺失时才使用请求开始时的定价快照重构。完整字段定义见
+[LLM Request 与 Usage 契约](../core/llm-provider/request-usage-contract.md)。
+
+---
+
 ## 完整示例
 
 参考 [KKPIP-Tech/InstructionX-Plugins](https://github.com/KKPIP-Tech/InstructionX-Plugins) 仓库中的示例插件源码，学习完整实现。
@@ -505,6 +525,10 @@ if not ok:
 | `AudioResult` | `types.py` | TTS 结果，含 `audio_data`、`url`、`duration_seconds` |
 | `ProviderInfo` | `types.py` | Provider 实例信息（`instance_id` / `preset_id` / `adapter` / 健康状态 / `models`） |
 | `UsageRecord` | `types.py` | 单次请求持久化记录，含 `timestamp`、`duration_ms` |
+| `LLMUsage` | `request_types.py` | 请求级规范化 Token、缓存、Reasoning、费用和来源字段 |
+| `LLMRequestRecord` / `LLMRequestAttempt` | `request_types.py` | 逻辑 Request 与每次实际发送 Attempt 的生命周期记录 |
+| `LLMSessionRecord` / `LLMTurnRecord` | `request_types.py` | Session/Turn 关联和请求、工具调用计数 |
+| `LLMAnalytics` | `analytics.py` | Session、Turn、Request 查询与日聚合，只读访问请求级数据库 |
 | `DEFAULT_PROVIDER` / `DEFAULT_MODEL` | `types.py` | `"default"` 命名常量（默认实例 / 默认模型引用） |
 | `ToolCall` | `provider_interface.py` | 类型化的工具调用（`id` / `name` / `arguments`） |
 | `CacheInfo` | `types_cache.py` | 缓存信息，含 `cache_hit`、`cache_hit_rate` |
