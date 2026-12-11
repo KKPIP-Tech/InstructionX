@@ -100,7 +100,7 @@ Windows 使用 WMI/Win32，macOS 使用系统原生工具，Linux 读取 `/proc`
 2. 检查 uv。交互操作确认后自动安装缺失的 uv；CLI 在缺少 uv 时需要 `--yes` 才允许自动安装。系统 `PATH` 与项目 `.tui/tools/` 中的 uv 都可直接使用。
 3. 尚未加载 Release 时自动获取完整时间线并选择最新发布；也可以先手动检查并选择目标。时间线按 `published_at` 倒序排列，包含 Pre-release、排除 Draft。
 4. 按七个阶段显示工具准备、Release 解析、下载、归档复制、依赖安装和自检进度。首次安装会复制 `plugin/` 与 `custom_plugin/`，优先执行 `uv sync --locked --no-dev --no-install-project`，锁文件不可用时回退到 `uv pip install -r requirements.txt`。
-5. 使用新建环境的 Python 实际导入 `PySide6`、`numpy`、`requests`、`orjson`、`mcp`、`packaging`；任一失败都不会报告安装成功。
+5. 使用新建环境的 Python 实际导入 `PySide6`、`numpy`、`requests`、`meteorjson`、`mcp`、`packaging`；任一失败都不会报告安装成功。
 
 ### 修复
 

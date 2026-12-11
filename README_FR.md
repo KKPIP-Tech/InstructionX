@@ -316,7 +316,7 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 | PySide6 | Framework Qt GUI | >= 6.12.0 |
 | mcp | Protocole MCP (FastMCP) | >= 1.30.0, < 2 |
 | requests / aiohttp | HTTP / HTTP asynchrone | >= 2.32 / >= 3.14.5 |
-| orjson | Sérialisation JSON haute performance | >= 3.11.0, < 4 |
+| meteorjson | Sérialisation JSON haute performance avec une API compatible avec orjson | >= 3.13.0, < 4 |
 | matplotlib | Statistiques d'utilisation et rendu de formules LaTeX du MarkdownView d'UIKit | >= 3.11.1 |
 | packaging | Vérification des versions de dépendances des plugins | >= 23.0 |
 | qrcode[pil] | Composant QRCodeView d'UIKit | >= 7.4 |

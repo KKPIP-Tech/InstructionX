@@ -49,12 +49,12 @@
       "copyright": "© Anthropic, PBC."
     },
     {
-      "name": "orjson",
-      "version": ">=3.11.0,<4",
-      "license_type": "Apache-2.0 OR MIT",
+      "name": "meteorjson",
+      "version": ">=3.13.0,<4",
+      "license_type": "MPL-2.0 AND (Apache-2.0 OR MIT)",
       "license_file": "",
-      "url": "https://pypi.org/project/orjson/",
-      "copyright": "© ijl"
+      "url": "https://pypi.org/project/meteorjson/",
+      "copyright": "© Trail of Bits and upstream orjson contributors"
     },
     {
       "name": "matplotlib",

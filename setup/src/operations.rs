@@ -23,7 +23,7 @@ use crate::uv::{PackageInfo, UvClient, uv_program};
 const GITHUB_API_URL: &str = "https://api.github.com";
 const LOG_RELATIVE_PATH: &str = "logs/tui_setup.log";
 const ARCHIVE_STEPS: usize = 7;
-const VERIFY_IMPORTS: &str = "import PySide6, numpy, requests, orjson, mcp, packaging";
+const VERIFY_IMPORTS: &str = "import PySide6, numpy, requests, meteorjson, mcp, packaging";
 const UNINSTALL_DIRECTORIES: &[&str] = &[".venv", "config", "data", "logs", ".tui"];
 
 #[derive(Debug)]

@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS plugins (
 """
 
         # 创建插件键值数据表：每个 (instance_id, namespace, key) 唯一，
-        # value_json 存储 orjson 序列化后的 JSON 文本，updated_at 记录更新时间戳。
+        # value_json 存储 meteorjson 序列化后的 JSON 文本，updated_at 记录更新时间戳。
         CREATE_TABLE_PLUGIN_DATA = """
 CREATE TABLE IF NOT EXISTS plugin_data (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
