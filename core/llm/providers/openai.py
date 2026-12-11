@@ -437,6 +437,8 @@ class OpenAIProvider(BaseProvider):
         Raises:
             ConfigurationError: 未配置图像生成模型时抛出
         """
+        request_id = kwargs.pop("request_id", None)
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         model = model or self.config.get("image_model") or self.DEFAULT_IMAGE_MODEL
         if not model:
             raise ConfigurationError(
@@ -451,7 +453,13 @@ class OpenAIProvider(BaseProvider):
         # 剔除 None 值，避免污染 API 请求
         payload = {k: v for k, v in payload.items() if v is not None}
 
-        response = self._make_request("POST", self._image_endpoint, data=payload)
+        response = self._make_request(
+            "POST",
+            self._image_endpoint,
+            data=payload,
+            request_id=request_id,
+            attempt_callback=attempt_callback,
+        )
 
         data = response.get("data") or []
         item = data[0] if data else {}
@@ -487,6 +495,8 @@ class OpenAIProvider(BaseProvider):
             RateLimitError: 请求频率超限（429）
             APIError: 其他 API 错误
         """
+        request_id = kwargs.pop("request_id", None)
+        attempt_callback = kwargs.pop("_attempt_callback", None)
         model = model or self.config.get("tts_model") or self.DEFAULT_TTS_MODEL
         if not model:
             raise ConfigurationError(
@@ -502,11 +512,15 @@ class OpenAIProvider(BaseProvider):
 
         url = f"{self.base_url}{self._speech_endpoint}"
         try:
+            if attempt_callback:
+                attempt_callback(1)
+            headers = {"X-Request-ID": request_id} if request_id else None
             with self._session_lock:
                 response = self._get_session().post(
                     url,
                     json=payload,
                     timeout=(self.connect_timeout, self.timeout),
+                    headers=headers,
                 )
 
             if response.status_code == 401:

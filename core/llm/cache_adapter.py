@@ -155,6 +155,7 @@ class CacheAdapter(ABC):
 
         cached = self._get_nested(response, cached_tokens_path) if cached_tokens_path else 0
         total = self._get_nested(response, total_tokens_path) if total_tokens_path else 0
+        metrics_available = cached is not None and total is not None
 
         cached = cached or 0
         total = total or 0
@@ -177,6 +178,7 @@ class CacheAdapter(ABC):
                 f"<{type(response).__name__} len={len(str(response))}>"
                 if response else ""
             )},
+            metrics_available=metrics_available,
         )
 
     def is_cache_available(self, model: Optional[str] = None) -> bool:

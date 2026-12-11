@@ -120,9 +120,41 @@ usage.output_cost          # float | None: 输出费用（元）
 usage.total_cost           # float | None: 总费用（元）
 usage.cache_read_tokens    # int | None: 缓存命中读取的 token 数
 usage.cache_creation_tokens # int | None: 写入缓存的 token 数
+usage.reasoning_tokens     # int | None: 推理输出 token 子集
+usage.source                # str | None: Provider 费用和 Token 来源标记
+usage.cache_metrics_available # bool | None: 缓存三分项是否具备完整语义
 ```
 
 > **注意**: `UsageInfo` 通常作为 `ChatResponse.usage` 字段返回，也可由 `ConversationManager.send_message()` 等方法直接获取。
+
+### 2.2.1 Request Runtime 与统一 Usage
+
+同步、异步、流式、Embedding、图像生成和语音合成入口都会生成内部
+`request_id`。每次实际发送尝试都有独立的 `attempt_id`，重试仍归属于同一
+逻辑 Request。请求记录写入 `data/llm_requests.db`，不保存完整提示词或 API Key。
+
+```python
+from core.llm import LLMAnalytics, RequestStatus
+
+provider = get_llm_provider()
+records = provider.analytics.list_requests(
+    status=RequestStatus.COMPLETED,
+    session_id="conversation-id",
+)
+summary = provider.analytics.summarize(session_id="conversation-id")
+daily = provider.analytics.daily(start_time, end_time)
+```
+
+`LLMUsage` 使用 `None` 表示未知，使用 `0` 表示 Provider 明确报告为零。
+`reasoning_tokens` 属于 `output_tokens` 的子集。缓存命中率只在缓存读取、写入
+和未缓存输入三项都具备可靠语义时计算。费用优先采用 Provider 报告值，否则
+使用请求开始时保存的定价快照重构并标记为 `reconstructed`，价格不可用时保留
+`None`。
+
+ConversationManager 会为每次消息生成 `turn_id`。工具循环可以在
+`LLMPluginService.chat_with_tools(..., session_id=..., turn_id=...)` 中复用同一
+Turn。配置热更新不会关闭仍被进行中 Request 使用的 Provider，旧实例在请求
+终态后释放。
 
 ### 2.3 ChatResponse
 

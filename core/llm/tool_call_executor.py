@@ -162,6 +162,8 @@ class ToolCallExecutor:
         temperature: Optional[float] = None,
         stream: bool = False,
         stream_callback: Optional[Callable[[str, bool], None]] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> ToolChatResult:
         """
         带有工具调用的对话
@@ -181,7 +183,8 @@ class ToolCallExecutor:
         """
         if not self._registry.list_tools():
             return self._chat_without_tools(
-                messages, provider, model, temperature, stream, stream_callback)
+                messages, provider, model, temperature, stream, stream_callback,
+                session_id, turn_id)
 
         tools = self._registry.get_tools()
         tool_results: List[ToolResult] = []
@@ -193,7 +196,7 @@ class ToolCallExecutor:
             logger.debug(f"Tool call turn {turn}/{max_turns}")
             response, final_text = self._request_turn(
                 messages, tools, provider, model, temperature,
-                stream, stream_callback)
+                stream, stream_callback, session_id, turn_id)
             final_response = response
             tool_calls = self._normalize_call_ids(self._extract_tool_calls(response))
             if not tool_calls:
@@ -225,6 +228,8 @@ class ToolCallExecutor:
         model: str = "default",
         max_turns: int = DEFAULT_MAX_TOOL_TURNS,
         temperature: Optional[float] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> ToolChatResult:
         """流式版本的 chat_with_tools
 
@@ -258,6 +263,8 @@ class ToolCallExecutor:
             temperature=temperature,
             stream=True,
             stream_callback=_sc,
+            session_id=session_id,
+            turn_id=turn_id,
         )
 
     # ==================== 内部辅助方法 ====================
@@ -270,6 +277,8 @@ class ToolCallExecutor:
         temperature: Optional[float],
         stream: bool,
         stream_callback: Optional[Callable[[str, bool], None]],
+        session_id: Optional[str],
+        turn_id: Optional[str],
     ) -> ToolChatResult:
         """未注册任何工具时退化为普通对话
 
@@ -287,13 +296,15 @@ class ToolCallExecutor:
         if stream:
             text = self._llm.stream_chat(
                 messages, callback=stream_callback,
-                provider=provider, model=model, temperature=temperature)
+                provider=provider, model=model, temperature=temperature,
+                **self._context_kwargs(session_id, turn_id))
             aggregated = getattr(self._llm, "last_stream_response", None)
             return ToolChatResult(
                 messages=list(messages), tool_results=[],
                 final_response=aggregated, final_text=text or "")
         response = self._llm.chat(
-            messages, provider=provider, model=model, temperature=temperature)
+            messages, provider=provider, model=model, temperature=temperature,
+            **self._context_kwargs(session_id, turn_id))
         final_text = (response.content if hasattr(response, "content")
                       else str(response or ""))
         return ToolChatResult(
@@ -309,6 +320,8 @@ class ToolCallExecutor:
         temperature: Optional[float],
         stream: bool,
         stream_callback: Optional[Callable[[str, bool], None]],
+        session_id: Optional[str],
+        turn_id: Optional[str],
     ) -> Tuple[Optional[ChatResponse], str]:
         """发起一轮携带工具定义的 LLM 请求
 
@@ -322,7 +335,8 @@ class ToolCallExecutor:
         if not stream:
             response = self._llm.chat(
                 msg_objs, provider=provider, model=model,
-                temperature=temperature, tools=tools)
+                temperature=temperature, tools=tools,
+                **self._context_kwargs(session_id, turn_id))
             text = (response.content if hasattr(response, "content")
                     else str(response or ""))
             return response, text
@@ -337,13 +351,27 @@ class ToolCallExecutor:
         # 修复后的 stream_chat 真实发请求并返回完整文本
         result = self._llm.stream_chat(
             msg_objs, callback=_sc, provider=provider, model=model,
-            temperature=temperature, tools=tools)
+            temperature=temperature, tools=tools,
+            **self._context_kwargs(session_id, turn_id))
         final_text = (result if isinstance(result, str)
                       else "".join(content_chunks))
         # 流式路径的 tool_calls 从底层聚合响应提取（LLMProvider.stream_chat
         # 聚合后通过 last_stream_response 暴露）；底层未提供时视为无工具调用
         aggregated = getattr(self._llm, "last_stream_response", None)
         return aggregated, final_text
+
+    @staticmethod
+    def _context_kwargs(
+        session_id: Optional[str],
+        turn_id: Optional[str],
+    ) -> Dict[str, str]:
+        """只在调用方提供时传递 Session/Turn 上下文。"""
+        context: Dict[str, str] = {}
+        if session_id is not None:
+            context["session_id"] = session_id
+        if turn_id is not None:
+            context["turn_id"] = turn_id
+        return context
 
     @staticmethod
     def _extract_tool_calls(response: Optional[ChatResponse]) -> List[ToolCall]:

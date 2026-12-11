@@ -6,10 +6,19 @@ import json
 import logging
 import sqlite3
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .request_types import LLMRequestAttempt, LLMRequestRecord, RequestStatus
+from .request_types import (
+    LLMRequestAttempt,
+    LLMRequestRecord,
+    LLMSessionRecord,
+    LLMTurnRecord,
+    RequestStatus,
+    SessionStatus,
+    TurnStatus,
+)
 
 
 REQUEST_STORAGE_SCHEMA_VERSION = 1
@@ -45,6 +54,29 @@ CREATE INDEX IF NOT EXISTS idx_request_started_at ON request_records(started_at)
 CREATE INDEX IF NOT EXISTS idx_request_provider ON request_records(provider_id);
 CREATE INDEX IF NOT EXISTS idx_request_session ON request_records(session_id);
 CREATE INDEX IF NOT EXISTS idx_request_status ON request_records(status);
+CREATE TABLE IF NOT EXISTS session_records (
+    session_id TEXT PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    title TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    request_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_session_updated_at ON session_records(updated_at);
+CREATE TABLE IF NOT EXISTS turn_records (
+    turn_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    completed_at TEXT,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    tool_call_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(session_id) REFERENCES session_records(session_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_turn_session ON turn_records(session_id, started_at);
 CREATE TABLE IF NOT EXISTS request_attempts (
     attempt_id TEXT PRIMARY KEY,
     request_id TEXT NOT NULL,
@@ -107,6 +139,32 @@ ON CONFLICT(attempt_id) DO UPDATE SET
     usage_json=excluded.usage_json
 """
 
+_SESSION_UPSERT = """
+INSERT INTO session_records (
+    session_id, started_at, updated_at, status, title, metadata_json, request_count
+) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(session_id) DO UPDATE SET
+    started_at=excluded.started_at,
+    updated_at=excluded.updated_at,
+    status=excluded.status,
+    title=excluded.title,
+    metadata_json=excluded.metadata_json,
+    request_count=excluded.request_count
+"""
+
+_TURN_UPSERT = """
+INSERT INTO turn_records (
+    turn_id, session_id, started_at, status, completed_at, request_count, tool_call_count
+) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(turn_id) DO UPDATE SET
+    session_id=excluded.session_id,
+    started_at=excluded.started_at,
+    status=excluded.status,
+    completed_at=excluded.completed_at,
+    request_count=excluded.request_count,
+    tool_call_count=excluded.tool_call_count
+"""
+
 
 class RequestRecordStore:
     """以 SQLite WAL 保存逻辑 Request 与实际 Attempt。"""
@@ -152,6 +210,122 @@ class RequestRecordStore:
         """插入或更新一条实际 Attempt。"""
         values = self._attempt_values(attempt)
         self._execute(_ATTEMPT_UPSERT, values, "Attempt 记录写入失败")
+
+    def record_session(self, session: LLMSessionRecord) -> None:
+        """插入或更新 Session 元数据。"""
+        self._execute(_SESSION_UPSERT, self._session_values(session), "Session 记录写入失败")
+
+    def record_turn(self, turn: LLMTurnRecord) -> None:
+        """插入或更新 Turn 元数据。"""
+        self._execute(_TURN_UPSERT, self._turn_values(turn), "Turn 记录写入失败")
+
+    def ensure_request_context(
+        self,
+        session_id: str,
+        turn_id: Optional[str],
+        started_at: datetime,
+    ) -> None:
+        """原子创建或递增 Session/Turn 的请求计数。"""
+        timestamp = started_at.isoformat()
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                self._conn.execute(
+                    "INSERT INTO session_records(session_id, started_at, updated_at, status, request_count) "
+                    "VALUES (?, ?, ?, ?, 1) ON CONFLICT(session_id) DO UPDATE SET "
+                    "updated_at=excluded.updated_at, request_count=request_count+1",
+                    (session_id, timestamp, timestamp, SessionStatus.ACTIVE.value),
+                )
+                if turn_id:
+                    self._conn.execute(
+                        "INSERT INTO turn_records(turn_id, session_id, started_at, status, request_count) "
+                        "VALUES (?, ?, ?, ?, 1) ON CONFLICT(turn_id) DO UPDATE SET "
+                        "session_id=excluded.session_id, status=excluded.status, request_count=request_count+1",
+                        (turn_id, session_id, timestamp, TurnStatus.RUNNING.value),
+                    )
+                self._conn.execute("COMMIT")
+            except sqlite3.Error as exc:
+                self._rollback()
+                raise RequestStorageError(f"Session/Turn 关联写入失败: {exc}") from exc
+
+    def finish_turn(
+        self,
+        turn_id: str,
+        status: TurnStatus,
+        completed_at: datetime,
+        tool_call_count: int = 0,
+    ) -> None:
+        """更新 Turn 终态并刷新所属 Session 时间。"""
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                self._conn.execute(
+                    "UPDATE turn_records SET status=?, completed_at=?, "
+                    "tool_call_count=tool_call_count+? WHERE turn_id=?",
+                    (status.value, completed_at.isoformat(), max(0, tool_call_count), turn_id),
+                )
+                self._conn.execute(
+                    "UPDATE session_records SET updated_at=? WHERE session_id=("
+                    "SELECT session_id FROM turn_records WHERE turn_id=?)",
+                    (completed_at.isoformat(), turn_id),
+                )
+                self._conn.execute("COMMIT")
+            except sqlite3.Error as exc:
+                self._rollback()
+                raise RequestStorageError(f"Turn 状态写入失败: {exc}") from exc
+
+    def touch_session(self, session_id: str, updated_at: datetime) -> None:
+        """更新没有 Turn 的 Session 活跃时间。"""
+        with self._lock:
+            try:
+                self._conn.execute(
+                    "UPDATE session_records SET updated_at=? WHERE session_id=?",
+                    (updated_at.isoformat(), session_id),
+                )
+            except sqlite3.Error as exc:
+                raise RequestStorageError(f"Session 状态写入失败: {exc}") from exc
+
+    def get_session(self, session_id: str) -> Optional[LLMSessionRecord]:
+        """读取一个 Session。"""
+        return self._get_context("session_records", session_id, self._session_from_row)
+
+    def get_turn(self, turn_id: str) -> Optional[LLMTurnRecord]:
+        """读取一个 Turn。"""
+        return self._get_context("turn_records", turn_id, self._turn_from_row)
+
+    def _get_context(self, table: str, identifier: str, converter):
+        """按主键读取 Session 或 Turn。"""
+        key = "session_id" if table == "session_records" else "turn_id"
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT * FROM {table} WHERE {key} = ?", (identifier,)
+            ).fetchone()
+            columns = self._columns(table)
+        return converter(dict(zip(columns, row))) if row else None
+
+    def list_sessions(self, limit: Optional[int] = None) -> List[LLMSessionRecord]:
+        """按更新时间倒序读取 Session。"""
+        return self._list_context(
+            "session_records", self._session_from_row, limit, "updated_at"
+        )
+
+    def list_turns(self, session_id: str) -> List[LLMTurnRecord]:
+        """读取 Session 下的全部 Turn。"""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM turn_records WHERE session_id=? ORDER BY started_at",
+                (session_id,),
+            ).fetchall()
+            columns = self._columns("turn_records")
+        return [self._turn_from_row(dict(zip(columns, row))) for row in rows]
+
+    def _list_context(self, table, converter, limit, order_column):
+        """分页读取 Session 或 Turn 上下文记录。"""
+        query = f"SELECT * FROM {table} ORDER BY {order_column} DESC LIMIT ?"
+        with self._lock:
+            rows = self._conn.execute(query, (limit if limit is not None else -1,)).fetchall()
+            columns = self._columns(table)
+        return [converter(dict(zip(columns, row))) for row in rows]
 
     def _execute(self, statement: str, values: tuple, message: str) -> None:
         """在独立事务中执行一条写入。"""
@@ -251,6 +425,14 @@ class RequestRecordStore:
                 "usage_json", "config_snapshot_json", "error_code", "error_message",
                 "tool_call_count", "retry_count", "created_at",
             ],
+            "session_records": [
+                "session_id", "started_at", "updated_at", "status", "title",
+                "metadata_json", "request_count", "created_at",
+            ],
+            "turn_records": [
+                "turn_id", "session_id", "started_at", "status", "completed_at",
+                "request_count", "tool_call_count", "created_at",
+            ],
             "request_attempts": [
                 "attempt_id", "request_id", "attempt_number", "status", "started_at",
                 "completed_at", "remote_request_id", "error_code", "error_message",
@@ -281,6 +463,23 @@ class RequestRecordStore:
         )
 
     @staticmethod
+    def _session_values(session: LLMSessionRecord) -> tuple:
+        data = session.to_dict()
+        return (
+            data["session_id"], data["started_at"], data["updated_at"], data["status"],
+            data["title"], json.dumps(data["metadata"], ensure_ascii=False),
+            data["request_count"],
+        )
+
+    @staticmethod
+    def _turn_values(turn: LLMTurnRecord) -> tuple:
+        data = turn.to_dict()
+        return (
+            data["turn_id"], data["session_id"], data["started_at"], data["status"],
+            data["completed_at"], data["request_count"], data["tool_call_count"],
+        )
+
+    @staticmethod
     def _request_from_row(data: Dict[str, Any]) -> LLMRequestRecord:
         data["usage"] = _parse_json(data.pop("usage_json"))
         data["config_snapshot"] = _parse_json(data.pop("config_snapshot_json")) or {}
@@ -292,6 +491,17 @@ class RequestRecordStore:
         data["usage"] = _parse_json(data.pop("usage_json"))
         data.pop("created_at", None)
         return LLMRequestAttempt.from_dict(data)
+
+    @staticmethod
+    def _session_from_row(data: Dict[str, Any]) -> LLMSessionRecord:
+        data["metadata"] = _parse_json(data.pop("metadata_json")) or {}
+        data.pop("created_at", None)
+        return LLMSessionRecord.from_dict(data)
+
+    @staticmethod
+    def _turn_from_row(data: Dict[str, Any]) -> LLMTurnRecord:
+        data.pop("created_at", None)
+        return LLMTurnRecord.from_dict(data)
 
     def _rollback(self) -> None:
         try:

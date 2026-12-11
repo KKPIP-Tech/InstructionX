@@ -46,6 +46,8 @@ class ILLMService(ABC):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         tools: Optional[List[Dict]] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> "ChatResponse":
         """直接发起聊天请求（无会话状态管理）
 
@@ -74,6 +76,8 @@ class ILLMService(ABC):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
         tools: Optional[List[Dict]] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> str:
         """流式聊天请求（无会话状态管理）
 
@@ -252,6 +256,8 @@ class ILLMService(ABC):
         model: str = "default",
         max_turns: int = 5,
         temperature: Optional[float] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> "ToolChatResult":
         """带有工具调用的对话（自动多轮循环）
 
@@ -276,6 +282,8 @@ class ILLMService(ABC):
         model: str = "default",
         max_turns: int = 5,
         temperature: Optional[float] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> "ToolChatResult":
         """流式版本的 chat_with_tools
 
@@ -301,6 +309,8 @@ class ILLMService(ABC):
         model: Optional[str] = None,
         size: str = "1024x1024",
         quality: str = "standard",
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> "ImageResult":
         """图像生成
 
@@ -326,6 +336,8 @@ class ILLMService(ABC):
         provider: str = "default",
         model: Optional[str] = None,
         voice: Optional[str] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
     ) -> "AudioResult":
         """语音合成
 

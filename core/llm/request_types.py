@@ -65,6 +65,24 @@ class LLMOperation(str, Enum):
     TEXT_TO_SPEECH = "text_to_speech"
 
 
+class SessionStatus(str, Enum):
+    """LLM Session 生命周期状态。"""
+
+    ACTIVE = "active"
+    ARCHIVED = "archived"
+
+
+class TurnStatus(str, Enum):
+    """一次用户交互 Turn 的生命周期状态。"""
+
+    CREATED = "created"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    PARTIAL = "partial"
+
+
 @dataclass(frozen=True, slots=True)
 class LLMUsage:
     """一次 LLM 请求的规范化 Token 和费用数据。
@@ -210,7 +228,9 @@ class LLMUsage:
         """
         cache_read = getattr(usage, "cache_read_tokens", None)
         cache_write = getattr(usage, "cache_creation_tokens", None)
-        cache_available = cache_read is not None and cache_write is not None
+        cache_available = getattr(usage, "cache_metrics_available", None)
+        if cache_available is None:
+            cache_available = cache_read is not None and cache_write is not None
         uncached = None
         input_total = getattr(usage, "input_tokens", None)
         if cache_available and input_total is not None:
@@ -218,18 +238,100 @@ class LLMUsage:
             if uncached < 0:
                 uncached = None
                 cache_available = False
+        source = _enum_value(
+            UsageSource,
+            getattr(usage, "source", None),
+            UsageSource.LEGACY,
+        )
         return cls(
             uncached_input_tokens=uncached,
             cache_read_tokens=cache_read,
             cache_write_tokens=cache_write,
             output_tokens=getattr(usage, "output_tokens", None),
+            reasoning_tokens=getattr(usage, "reasoning_tokens", None),
             input_total_tokens=input_total,
             total_tokens=getattr(usage, "total_tokens", None),
-            source=UsageSource.LEGACY,
+            source=source,
             cache_metrics_available=cache_available,
             input_cost=getattr(usage, "input_cost", None),
             output_cost=getattr(usage, "output_cost", None),
             total_cost=getattr(usage, "total_cost", None),
+        )
+
+
+@dataclass
+class LLMSessionRecord:
+    """请求级 Session 的最小持久化记录。"""
+
+    session_id: str
+    started_at: datetime
+    updated_at: datetime
+    status: SessionStatus = SessionStatus.ACTIVE
+    title: Optional[str] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    request_count: int = 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为可持久化字典。"""
+        return {
+            "session_id": self.session_id,
+            "started_at": self.started_at.isoformat(),
+            "updated_at": self.updated_at.isoformat(),
+            "status": self.status.value,
+            "title": self.title,
+            "metadata": deepcopy(self.metadata),
+            "request_count": self.request_count,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "LLMSessionRecord":
+        """从持久化字典创建 Session 记录。"""
+        return cls(
+            session_id=str(data.get("session_id", "")),
+            started_at=_parse_datetime(data.get("started_at")),
+            updated_at=_parse_datetime(data.get("updated_at")),
+            status=_enum_value(SessionStatus, data.get("status"), SessionStatus.ACTIVE),
+            title=data.get("title"),
+            metadata=deepcopy(data.get("metadata", {})),
+            request_count=int(data.get("request_count", 0)),
+        )
+
+
+@dataclass
+class LLMTurnRecord:
+    """一次用户交互 Turn 的最小持久化记录。"""
+
+    turn_id: str
+    session_id: str
+    started_at: datetime
+    status: TurnStatus = TurnStatus.CREATED
+    completed_at: Optional[datetime] = None
+    request_count: int = 0
+    tool_call_count: int = 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为可持久化字典。"""
+        return {
+            "turn_id": self.turn_id,
+            "session_id": self.session_id,
+            "started_at": self.started_at.isoformat(),
+            "status": self.status.value,
+            "completed_at": _datetime_value(self.completed_at),
+            "request_count": self.request_count,
+            "tool_call_count": self.tool_call_count,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "LLMTurnRecord":
+        """从持久化字典创建 Turn 记录。"""
+        return cls(
+            turn_id=str(data.get("turn_id", "")),
+            session_id=str(data.get("session_id", "")),
+            started_at=_parse_datetime(data.get("started_at")),
+            status=_enum_value(TurnStatus, data.get("status"), TurnStatus.CREATED),
+            completed_at=_optional_datetime(data.get("completed_at")),
+            request_count=int(data.get("request_count", 0)),
+            tool_call_count=int(data.get("tool_call_count", 0)),
         )
 
 

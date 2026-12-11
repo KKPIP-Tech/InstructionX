@@ -271,6 +271,7 @@ class ConversationManager:
         """
         conv = self._get_or_raise(conversation_id)
         call_provider, call_model = self._resolve_call_target(conv, provider, model)
+        turn_id = str(uuid.uuid4())
 
         # 基于历史构建请求消息（此时不写入历史，调用成功才入历史）
         messages = conv.to_llm_format()
@@ -296,6 +297,7 @@ class ConversationManager:
             provider=call_provider,
             model=call_model,
             conversation_id=conversation_id,
+            turn_id=turn_id,
             **call_kwargs,
         )
 
@@ -384,6 +386,7 @@ class ConversationManager:
         """
         conv = self._get_or_raise(conversation_id)
         call_provider, call_model = self._resolve_call_target(conv, provider, model)
+        turn_id = str(uuid.uuid4())
 
         messages = conv.to_llm_format()
         user_msg: Dict[str, Any] = {"role": "user", "content": content}
@@ -450,6 +453,7 @@ class ConversationManager:
                 provider=call_provider,
                 model=call_model,
                 conversation_id=conversation_id,
+                turn_id=turn_id,
                 **call_kwargs,
             )
         except Exception as e:

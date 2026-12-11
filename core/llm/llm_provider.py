@@ -29,6 +29,7 @@ Functions:
 """
 
 import asyncio
+import inspect
 import json
 import threading
 import time
@@ -51,6 +52,7 @@ from .types import UsageRecord, DEFAULT_PROVIDER
 from .provider_supervisor import ProviderSupervisor, ProviderCheckResult
 from .request_record_store import get_request_record_store
 from .request_runtime import RequestRuntime, RuntimeRequest
+from .analytics import LLMAnalytics
 from .request_types import (
     LLMOperation,
     RequestConfigSnapshot,
@@ -79,6 +81,22 @@ MODEL_PROBE_MAX_TOKENS = 1
 MODEL_PROBE_TEMPERATURE = 0.0
 # 秒 → 毫秒换算系数
 _MILLIS_PER_SECOND: float = 1000.0
+
+
+class _ProviderLease:
+    """进行中请求持有的 Provider 引用，确保配置替换不打断请求。"""
+
+    def __init__(self, owner: "LLMProvider", provider: ILLM) -> None:
+        self._owner = owner
+        self._provider = provider
+        self._released = False
+
+    def release(self) -> None:
+        """幂等释放租约。"""
+        if self._released:
+            return
+        self._released = True
+        self._owner._release_provider(self._provider)
 
 
 class LLMProvider:
@@ -148,6 +166,10 @@ class LLMProvider:
         self._logger = LoggerManager()
         self._usage_store = get_usage_record_store()
         self._request_runtime = RequestRuntime(get_request_record_store())
+        self._analytics = LLMAnalytics(self._request_runtime.store)
+        self._provider_lifecycle_lock = threading.RLock()
+        self._active_provider_calls: Dict[int, int] = {}
+        self._retired_providers: Dict[int, ILLM] = {}
         # 轻量健康跟踪：{provider_name: (是否健康, 最近错误信息)}
         self._health: Dict[str, Tuple[bool, Optional[str]]] = {}
         # "default" 粘性缓存：首次自动选择后记住，避免同一进程内漂移
@@ -336,7 +358,10 @@ class LLMProvider:
 
         # 创建实例，传递 provider_name 用于模型缓存标识
         provider = provider_class(config, provider_name=name)
+        old_provider = self._providers.get(name)
         self._providers[name] = provider
+        if old_provider is not None and old_provider is not provider:
+            self._retire_provider(old_provider)
         return provider
 
     def get_provider(self, name: str) -> Optional[ILLM]:
@@ -407,8 +432,8 @@ class LLMProvider:
         """
         if name in self._providers:
             provider = self._providers[name]
-            provider.close()
             del self._providers[name]
+            self._retire_provider(provider)
 
         # 清除健康状态与 "default" 粘性缓存（下次 default 调用重新选择）
         self._health.pop(name, None)
@@ -528,16 +553,66 @@ class LLMProvider:
         if runtime is None:
             runtime = RequestRuntime(get_request_record_store())
             self._request_runtime = runtime
+        if not hasattr(self, "_analytics"):
+            self._analytics = LLMAnalytics(runtime.store)
         snapshot = self._request_config_snapshot(provider_name, provider_instance, model_id)
-        return runtime.start_request(
-            provider_id=provider_name,
-            model_id=snapshot.model_id,
-            operation=operation,
-            config_snapshot=snapshot,
-            request_id=request_id,
-            session_id=session_id,
-            turn_id=turn_id,
-        )
+        lease = self._acquire_provider(provider_instance)
+        try:
+            return runtime.start_request(
+                provider_id=provider_name,
+                model_id=snapshot.model_id,
+                operation=operation,
+                config_snapshot=snapshot,
+                request_id=request_id,
+                session_id=session_id,
+                turn_id=turn_id,
+                finalizer=lease.release,
+            )
+        except Exception:
+            lease.release()
+            raise
+
+    def _acquire_provider(self, provider_instance: ILLM):
+        """为进行中的请求建立 Provider 租约。"""
+        self._ensure_provider_lifecycle()
+        provider_key = id(provider_instance)
+        with self._provider_lifecycle_lock:
+            self._active_provider_calls[provider_key] = (
+                self._active_provider_calls.get(provider_key, 0) + 1
+            )
+        return _ProviderLease(self, provider_instance)
+
+    def _release_provider(self, provider_instance: ILLM) -> None:
+        """释放请求租约，必要时关闭已退休 Provider。"""
+        self._ensure_provider_lifecycle()
+        provider_key = id(provider_instance)
+        retired = None
+        with self._provider_lifecycle_lock:
+            active = self._active_provider_calls.get(provider_key, 0) - 1
+            if active > 0:
+                self._active_provider_calls[provider_key] = active
+            else:
+                self._active_provider_calls.pop(provider_key, None)
+                retired = self._retired_providers.pop(provider_key, None)
+        if retired is not None:
+            retired.close()
+
+    def _retire_provider(self, provider_instance: ILLM) -> None:
+        """替换 Provider 时延迟关闭仍被请求使用的实例。"""
+        self._ensure_provider_lifecycle()
+        provider_key = id(provider_instance)
+        with self._provider_lifecycle_lock:
+            if self._active_provider_calls.get(provider_key, 0) > 0:
+                self._retired_providers[provider_key] = provider_instance
+                return
+        provider_instance.close()
+
+    def _ensure_provider_lifecycle(self) -> None:
+        """兼容旧测试替身，惰性建立 Provider 生命周期状态。"""
+        if not hasattr(self, "_provider_lifecycle_lock"):
+            self._provider_lifecycle_lock = threading.RLock()
+            self._active_provider_calls = {}
+            self._retired_providers = {}
 
     @staticmethod
     def _provider_attempt_callback(runtime_request: RuntimeRequest):
@@ -554,10 +629,9 @@ class LLMProvider:
         关闭所有现有连接，清空实例缓存，重新从配置文件初始化。
         用于热重载配置的场景。
         """
-        # 关闭现有连接
+        # 退休现有连接；进行中的请求由租约保证继续使用旧实例。
         for provider in self._providers.values():
-            provider.close()
-
+            self._retire_provider(provider)
         self._providers.clear()
         # 同步清理模型缓存、健康状态与 "default" 粘性缓存，避免脏数据残留
         self._models_cache.clear()
@@ -987,6 +1061,9 @@ class LLMProvider:
         actual_model = getattr(response, "model", None)
         if not isinstance(actual_model, str) or not actual_model:
             actual_model = model or getattr(provider_instance, "chat_model", "") or ""
+        runtime_request.set_tool_call_count(
+            len(getattr(response, "tool_calls", None) or [])
+        )
         runtime_request.complete(getattr(response, "usage", None))
         self._record_usage(
             response=response,
@@ -1155,6 +1232,7 @@ class LLMProvider:
             usage=last_usage,
         )
         self.last_stream_response = aggregated
+        runtime_request.set_tool_call_count(len(aggregated.tool_calls or []))
         runtime_request.complete(last_usage)
 
         # 流式用量记录：仅当末块携带 usage 时记录；
@@ -1233,6 +1311,125 @@ class LLMProvider:
             raise
         runtime_request.complete()
         self._health[provider] = (True, None)
+        return result
+
+    def generate_image(
+        self,
+        prompt: str,
+        provider: str = DEFAULT_PROVIDER,
+        model: Optional[str] = None,
+        size: Optional[str] = None,
+        quality: Optional[str] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
+        **kwargs,
+    ):
+        """通过 Request Runtime 生成图像。"""
+        provider, provider_instance = self._resolve_capability_provider(provider)
+        method = getattr(provider_instance, "generate_image", None)
+        if method is None:
+            raise NotImplementedError(f"Provider {provider} does not support image generation")
+        model = model or self._provider_model(provider_instance, "image_model")
+        request_id = kwargs.pop("request_id", None) or uuid4().hex
+        runtime_request = self._start_request_runtime(
+            provider, provider_instance, model, LLMOperation.IMAGE, request_id,
+            session_id=session_id, turn_id=turn_id,
+        )
+        runtime_request.start_attempt(remote_request_id=request_id)
+        call_kwargs = self._filter_none_kwargs({
+            "prompt": prompt,
+            "model": model,
+            "size": size,
+            "quality": quality,
+            **kwargs,
+        })
+        call_kwargs.update(self._runtime_provider_kwargs(method, request_id, runtime_request))
+        try:
+            result = method(**call_kwargs)
+        except Exception as exc:
+            runtime_request.fail(exc)
+            self._health[provider] = (False, str(exc))
+            raise
+        runtime_request.complete()
+        self._health[provider] = (True, None)
+        return result
+
+    def text_to_speech(
+        self,
+        text: str,
+        provider: str = DEFAULT_PROVIDER,
+        model: Optional[str] = None,
+        voice: Optional[str] = None,
+        session_id: Optional[str] = None,
+        turn_id: Optional[str] = None,
+        **kwargs,
+    ):
+        """通过 Request Runtime 合成语音。"""
+        provider, provider_instance = self._resolve_capability_provider(provider)
+        method = getattr(provider_instance, "text_to_speech", None)
+        if method is None:
+            raise NotImplementedError(f"Provider {provider} does not support text to speech")
+        model = model or self._provider_model(provider_instance, "tts_model")
+        request_id = kwargs.pop("request_id", None) or uuid4().hex
+        runtime_request = self._start_request_runtime(
+            provider, provider_instance, model, LLMOperation.TEXT_TO_SPEECH, request_id,
+            session_id=session_id, turn_id=turn_id,
+        )
+        runtime_request.start_attempt(remote_request_id=request_id)
+        call_kwargs = self._filter_none_kwargs({
+            "text": text,
+            "model": model,
+            "voice": voice,
+            **kwargs,
+        })
+        call_kwargs.update(self._runtime_provider_kwargs(method, request_id, runtime_request))
+        try:
+            result = method(**call_kwargs)
+        except Exception as exc:
+            runtime_request.fail(exc)
+            self._health[provider] = (False, str(exc))
+            raise
+        runtime_request.complete()
+        self._health[provider] = (True, None)
+        return result
+
+    def _resolve_capability_provider(self, provider: str) -> Tuple[str, ILLM]:
+        """解析多模态调用的实例并返回实例对象。"""
+        self._refresh_config_if_needed()
+        resolved = self._resolve_default_provider("chat") if provider == DEFAULT_PROVIDER else provider
+        provider_instance = self.get_provider(resolved)
+        if provider_instance is None:
+            raise ConfigurationError(f"Provider not found: {resolved}")
+        return resolved, provider_instance
+
+    @staticmethod
+    def _provider_model(provider_instance: ILLM, config_key: str) -> Optional[str]:
+        """从 Provider 配置中读取多模态默认模型。"""
+        config = getattr(provider_instance, "config", {})
+        value = config.get(config_key) if isinstance(config, dict) else None
+        return value if isinstance(value, str) and value else None
+
+    @staticmethod
+    def _runtime_provider_kwargs(
+        method: Callable,
+        request_id: str,
+        runtime_request: RuntimeRequest,
+    ) -> Dict[str, Any]:
+        """仅向支持的 Provider 方法注入本地请求元数据。"""
+        try:
+            parameters = inspect.signature(method).parameters.values()
+        except (TypeError, ValueError):
+            return {}
+        supports_kwargs = any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            for parameter in parameters
+        )
+        names = {parameter.name for parameter in parameters}
+        result: Dict[str, Any] = {}
+        if supports_kwargs or "request_id" in names:
+            result["request_id"] = request_id
+        if supports_kwargs or "_attempt_callback" in names:
+            result["_attempt_callback"] = LLMProvider._provider_attempt_callback(runtime_request)
         return result
 
     def get_models(self, provider: Optional[str] = None) -> Dict[str, List[ModelInfo]]:
@@ -1333,6 +1530,9 @@ class LLMProvider:
         actual_model = getattr(response, "model", None)
         if not isinstance(actual_model, str) or not actual_model:
             actual_model = model or getattr(provider_instance, "chat_model", "") or ""
+        runtime_request.set_tool_call_count(
+            len(getattr(response, "tool_calls", None) or [])
+        )
         runtime_request.complete(getattr(response, "usage", None))
         self._record_usage(
             response=response,
@@ -1439,6 +1639,8 @@ class LLMProvider:
         first_token_ms: Optional[float] = None
         last_usage: Optional[UsageInfo] = None
         agg_model = ""
+        tool_call_keys = set()
+        terminal = False
         try:
             async for chunk in stream:
                 text = getattr(chunk, "content", "") or ""
@@ -1451,38 +1653,61 @@ class LLMProvider:
                 chunk_model = getattr(chunk, "model", None)
                 if isinstance(chunk_model, str) and chunk_model:
                     agg_model = chunk_model
+                for position, tool_call in enumerate(
+                    getattr(chunk, "tool_calls", None) or []
+                ):
+                    key = getattr(tool_call, "id", None)
+                    if not key and isinstance(tool_call, dict):
+                        key = tool_call.get("id") or tool_call.get("index")
+                    tool_call_keys.add(key if key is not None else position)
                 yield chunk
         except asyncio.CancelledError as e:
-            runtime_request.cancel(e)
+            runtime_request.cancel(e, usage=last_usage)
+            terminal = True
             self._health[provider] = (False, "cancelled")
             raise
         except Exception as e:
             runtime_request.fail(e, partial=first_token_ms is not None, usage=last_usage)
+            terminal = True
             self._health[provider] = (False, str(e))
             raise
-
-        duration_ms = (time.perf_counter() - t0) * 1000
-        self._health[provider] = (True, None)
-        runtime_request.complete(last_usage)
-        self._stream_local.metrics = {
-            "first_token_ms": first_token_ms,
-            "duration_ms": duration_ms,
-            "interruption": None,
-            "request_id": runtime_request.request_id,
-            "attempt_id": runtime_request.attempt_id,
-        }
-        # 与同步 stream_chat 一致：仅当末块携带 usage 时记录用量
-        if last_usage is not None:
-            actual_model = (agg_model or model
-                            or getattr(provider_instance, "chat_model", "") or "")
-            aggregated = ChatResponse(content="", model=actual_model, usage=last_usage)
-            self._record_usage(
-                response=aggregated,
-                provider=provider,
-                model=actual_model,
-                is_stream=True,
-                duration_ms=duration_ms,
-            )
+        else:
+            duration_ms = (time.perf_counter() - t0) * 1000
+            self._health[provider] = (True, None)
+            runtime_request.set_tool_call_count(len(tool_call_keys))
+            runtime_request.complete(last_usage)
+            terminal = True
+            self._stream_local.metrics = {
+                "first_token_ms": first_token_ms,
+                "duration_ms": duration_ms,
+                "interruption": None,
+                "request_id": runtime_request.request_id,
+                "attempt_id": runtime_request.attempt_id,
+            }
+            # 与同步 stream_chat 一致：仅当末块携带 usage 时记录用量
+            if last_usage is not None:
+                actual_model = (agg_model or model
+                                or getattr(provider_instance, "chat_model", "") or "")
+                aggregated = ChatResponse(content="", model=actual_model, usage=last_usage)
+                self._record_usage(
+                    response=aggregated,
+                    provider=provider,
+                    model=actual_model,
+                    is_stream=True,
+                    duration_ms=duration_ms,
+                )
+        finally:
+            if not terminal:
+                interruption = "stream closed before completion"
+                runtime_request.cancel(RuntimeError(interruption), usage=last_usage)
+                self._health[provider] = (False, interruption)
+                self._stream_local.metrics = {
+                    "first_token_ms": first_token_ms,
+                    "duration_ms": (time.perf_counter() - t0) * 1000,
+                    "interruption": interruption,
+                    "request_id": runtime_request.request_id,
+                    "attempt_id": runtime_request.attempt_id,
+                }
 
     async def async_embed(
         self,
@@ -1571,6 +1796,13 @@ class LLMProvider:
         """返回请求级记录存储，供 Analytics 查询使用。"""
         return self._request_runtime.store
 
+    @property
+    def analytics(self) -> LLMAnalytics:
+        """返回请求级只读 Analytics 查询门面。"""
+        if not hasattr(self, "_analytics"):
+            self._analytics = LLMAnalytics(self.request_store)
+        return self._analytics
+
     def close(self) -> None:
         """关闭所有提供商连接，释放资源
 
@@ -1579,7 +1811,7 @@ class LLMProvider:
         """
         self._supervisor.close()
         for provider in self._providers.values():
-            provider.close()
+            self._retire_provider(provider)
         self._providers.clear()
         try:
             self._request_runtime.store.flush()

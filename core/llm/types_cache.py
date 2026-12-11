@@ -48,6 +48,7 @@ class CacheInfo:
     cache_hit_rate: float = 0.0
     ttl_seconds: Optional[int] = None
     raw_data: Dict[str, Any] = field(default_factory=dict)
+    metrics_available: bool = False
 
     @property
     def total_input_tokens(self) -> int:
