@@ -37,8 +37,8 @@ import ui.uikit_bootstrap  # noqa: F401  # 必须为首个项目 import：扩展
 from core.llm.config import get_llm_config
 from core.llm.model_schema import CAPABILITY_REASONING, CAPABILITY_VISION
 from ui.dialog.llm_settings import LLMSettingsDialog
-from ui.dialog.llm_settings.constants import MODEL_TYPE_CHAT, MODEL_TYPE_LABELS
-from ui.dialog.llm_settings.widgets import _model_primary_type
+from ui.dialog.llm_settings.constants import MODEL_TYPE_CHAT
+from ui.dialog.llm_settings.widgets import _model_primary_type, model_type_label
 from ui.uikit_theme import apply_uikit_theme
 
 
@@ -69,7 +69,7 @@ def pick_new_capabilities(entry: dict) -> list:
 
 def expected_badge_text(capabilities: list) -> str:
     """按 capabilities 推导期望的主类型徽章文本."""
-    return MODEL_TYPE_LABELS[_model_primary_type({"capabilities": capabilities})]
+    return model_type_label(_model_primary_type({"capabilities": capabilities}))
 
 
 def restore_custom_models(instance_id: str, original_custom: list) -> None:
