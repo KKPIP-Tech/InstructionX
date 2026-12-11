@@ -469,9 +469,15 @@ class LLMProvider:
         model_id: Optional[str],
     ) -> RequestConfigSnapshot:
         """在请求开始前复制不含密钥的 Provider/Model 配置快照。"""
-        config = self._config.get_provider(provider_name)
-        config_data = config.to_dict() if config is not None else {}
-        resolved_model = model_id or getattr(provider_instance, "chat_model", "") or ""
+        try:
+            config = self._config.get_provider(provider_name)
+            config_data = config.to_dict() if config is not None else {}
+        except (AttributeError, TypeError, ValueError):
+            config_data = {}
+        if not isinstance(config_data, dict):
+            config_data = {}
+        candidate_model = model_id or getattr(provider_instance, "chat_model", "")
+        resolved_model = candidate_model if isinstance(candidate_model, str) else ""
         model_snapshot = self._find_model_snapshot(provider_name, resolved_model)
         pricing_snapshot = {
             key: model_snapshot.get(key)
@@ -487,11 +493,18 @@ class LLMProvider:
             adapter=str(config_data.get("adapter") or getattr(provider_instance, "provider_type", "")),
             model_id=resolved_model,
             base_url=str(config_data.get("base_url") or getattr(provider_instance, "base_url", "")),
-            config_version=int(getattr(self._config, "version", 0)),
+            config_version=self._config_version(),
             credential_ref=credential_ref,
             model_snapshot=model_snapshot,
             pricing_snapshot=pricing_snapshot,
         )
+
+    def _config_version(self) -> int:
+        """读取配置版本，兼容未完整初始化的测试替身。"""
+        try:
+            return int(getattr(self._config, "version", 0))
+        except (TypeError, ValueError):
+            return 0
 
     def _find_model_snapshot(self, provider_name: str, model_id: str) -> Dict[str, Any]:
         """从当前模型缓存中复制请求模型的公开信息。"""
@@ -511,8 +524,12 @@ class LLMProvider:
         turn_id: Optional[str] = None,
     ) -> RuntimeRequest:
         """创建一个带配置快照的逻辑 Request。"""
+        runtime = getattr(self, "_request_runtime", None)
+        if runtime is None:
+            runtime = RequestRuntime(get_request_record_store())
+            self._request_runtime = runtime
         snapshot = self._request_config_snapshot(provider_name, provider_instance, model_id)
-        return self._request_runtime.start_request(
+        return runtime.start_request(
             provider_id=provider_name,
             model_id=snapshot.model_id,
             operation=operation,
