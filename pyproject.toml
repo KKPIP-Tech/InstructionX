@@ -68,6 +68,8 @@ dev = [
 ]
 
 [tool.uv]
+# meteorjson[orjson] 提供安全的导入兼容层，禁止传递依赖重新引入存在漏洞的原始发行包。
+exclude-dependencies = ["orjson"]
 # 传递依赖的安全下限：这些包不直接导入，但不能退回已知漏洞版本。
 constraint-dependencies = [
     "anyio>=4.14.2,<5",

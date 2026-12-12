@@ -29,6 +29,8 @@
 导出依赖中不再包含原始 `orjson` 发行包。依赖声明使用 `meteorjson[orjson]`，其中的
 `meteorjson-orjson 0.1.0` 只提供 `import orjson` 到 `meteorjson` 的启动时兼容映射，
 以兼容仍随源码分发的旧版 Setup 二进制，不包含存在漏洞的原始 `orjson` 代码。
+`pyproject.toml` 的 `[tool.uv].exclude-dependencies` 同时阻止传递依赖重新解析原始
+`orjson`。
 `meteorjson` 是 Trail of Bits 发布的临时兼容分支，
 维护窗口计划在 2027 年 5 月 31 日结束。维护窗口结束前应完成标准库 `json` 或其他
 长期维护实现的迁移评估。相关公告见 [OSV PYSEC-2026-4403](https://osv.dev/vulnerability/PYSEC-2026-4403)、
