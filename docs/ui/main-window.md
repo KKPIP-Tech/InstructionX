@@ -85,6 +85,7 @@ def _create_menus(self) -> None:
     self._action_github_install = QAction(self)
     self._action_github_install.triggered.connect(self._open_github_plugin_install_dialog)
     self._menu_edit.addAction(self._action_github_install)
+    self._display_actions.add_to_menu(self._menu_edit)
 
     # AI 菜单 - 由 _create_ai_menu 创建
     self._create_ai_menu(menu_bar)
@@ -187,6 +188,8 @@ apply_uikit_theme(QApplication.instance(), theme)
 ```
 
 ### 3.4 技能面板 (SkillsPanel)
+
+按 **F12** 或切换「编辑 → 显示技能面板」，可隐藏或恢复整个面板。隐藏后插件工作区接管面板和间距占用的高度。再次显示时沿用原来的宽松或紧凑模式，保留当前插件及其输入内容。新窗口默认显示面板。
 
 - **位置**: 窗口顶部（标题栏下方）。
 - **宽松模式**: 高度最小 125px、最大 135px；头部显示 Pill 切换按钮和插件计数，第二行显示图标上文下文的插件按钮及按需可见的滚动条。

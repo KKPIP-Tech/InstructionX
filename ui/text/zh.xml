@@ -525,6 +525,7 @@
       <text key="menu.edit.toggle_theme.current">切换主题 ({label})</text>
       <text key="menu.edit.skills_mode.current">插件区：{mode}</text>
       <text key="menu.edit.skills_mode.tooltip">在宽松与紧凑模式之间切换（重启后保留选择）</text>
+      <text key="menu.edit.show_skills_panel">显示技能面板</text>
       <text key="menu.edit.language">语言</text>
       <text key="menu.edit.github_keys">GitHub Key 管理...</text>
       <text key="menu.edit.install_from_github">从 GitHub 安装插件...</text>
