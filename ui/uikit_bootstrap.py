@@ -1,4 +1,4 @@
-"""从当前项目加载唯一的 InstructionX_UIKit，并在插件导入前安装兼容行为。
+"""在插件导入前校验项目内 InstructionX_UIKit 的顶层包路径。
 
 入口和独立验证脚本应先导入本模块。保留 sys.path 末尾追加语义，
 避免其他 ui 子包遮蔽第三方模块，发现错误来源时给出明确诊断。
@@ -28,8 +28,3 @@ def _check_origin() -> None:
 
 
 _check_origin()
-
-# 先完成顶层包路径校验，避免兼容逻辑误作用于外部同名库。
-from ui import uikit_compat  # noqa: E402
-
-uikit_compat.install()
