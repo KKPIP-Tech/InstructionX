@@ -434,11 +434,14 @@ class PluginHost:
                 self._recover(process)
 
     def _needs_recovery(self, process: Optional[subprocess.Popen]) -> bool:
+        """检查当前子进程是否需要恢复，停止中的宿主忽略所有恢复信号。"""
         if self._stopping or process is None:
             return False
         if process.poll() is not None or self._reader_failed:
             return True
-        timeout = self._config.startup_timeout if self._state == HostState.STARTING else self._config.heartbeat_timeout
+        # 子进程发送 ready 后才启动心跳线程，重启加载也应获得完整的启动时限。
+        loading = self._state in (HostState.STARTING, HostState.RESTARTING)
+        timeout = self._config.startup_timeout if loading else self._config.heartbeat_timeout
         return time.monotonic() - self._last_heartbeat > timeout
 
     def _recover(self, process: subprocess.Popen) -> None:
