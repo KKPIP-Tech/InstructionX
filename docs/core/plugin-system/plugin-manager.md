@@ -104,11 +104,9 @@ DataProvider、TaskManager 和 LLM 初始化失败属于必需服务不可用；
 
 #### 插件资源回收
 
-`cancel_all_plugin_tasks()` 取消全部已加载插件拥有的异步、定时和长期任务并汇总
-未结束数量。`release_plugin_resources(plugin_id)` 进一步清理发布/订阅、跨插件 API、
-MCP 工具、语言包和缓存 Widget，返回 `ResourceReleaseReport`，其中包含处理数量与
-错误列表。`shutdown_plugins()` 对全部插件执行上述回收并清空运行时注册表；应用
-退出由 `ApplicationLifecycle` 统一调用，插件不得再依赖退出后的服务或 UI 对象。
+应用退出时先停止接收新任务，`cancel_all_plugin_tasks()` 批量通知已加载插件的任务停止，并在共享等待预算内核对未完成数。热重载不在 GUI 线程等待任务结束。两条路径都保留定时任务的持久化计划，见[任务关闭说明](../background-task/overview.md)。
+
+`release_plugin_resources(plugin_id)` 清理任务、订阅、卸载回调、跨插件 API、健康状态、语言包、缓存 Widget 和模块引用。每一步独立记录错误，继续执行后续清理。相同实例重复释放时复用回执，注册新实例时清除旧回执。`shutdown_plugins()` 返回逐插件的 `ResourceReleaseReport` 并清空运行时注册表。单独调用 `unregister_plugin()` 只移除注册关系。
 
 #### load_official_plugins()
 
@@ -254,9 +252,8 @@ def reload_plugins(self):
     """
     重新加载所有插件
 
-    清空内存中的插件注册表（包括 _official_plugins、_thirdparty_plugins、
-    _plugin_registry、_plugin_name_to_id、_api_registry），然后重新扫描
-    并加载所有插件。
+    先调用 shutdown_plugins() 逐实例回收资源并清空运行时注册表，
+    再调用 load_plugins() 扫描并加载插件。
 
     注意：此方法**不会调用 apply_custom_order()**——重新加载后的 `_official_plugins`
     / `_thirdparty_plugins` 按目录扫描顺序填充；如需恢复用户自定义顺序，
@@ -624,7 +621,7 @@ def get_sorted_plugins(self, scope: str) -> List[tuple]:
 
 #### 生命周期钩子 IPlugin.on_plugin_unloaded()
 
-`IPlugin.on_plugin_unloaded()`（`core/interfaces/i_plugin.py:111-119`）由 `PluginManager._unload_plugin_instance()` 在卸载/热重载前调用；子类可重写以释放资源（取消订阅、释放文件句柄等），默认空实现保证旧插件向后兼容。
+`IPlugin.on_plugin_unloaded()`（`core/interfaces/i_plugin.py`）由 `PluginManager._unload_plugin_instance()` 在卸载/热重载前调用；子类可重写以释放资源（取消订阅、释放文件句柄等），默认空实现保证旧插件向后兼容。
 
 ### 3.9 依赖注入（PluginServices）
 

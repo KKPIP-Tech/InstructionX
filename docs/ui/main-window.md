@@ -153,6 +153,8 @@ get_language_manager().language_changed.connect(self._retranslate_ui)
 
 主窗口支持浅色/深色/跟随系统三种主题模式，通过 **编辑 > 切换主题** 菜单切换。
 
+`main.py` 在构造窗口和插件前设置应用主题并调用 `install_uikit_language()`。菜单和存储使用 `requested_theme_mode()`，跟随系统时保持 `auto`。自绘控件通过 `current_theme_mode()` 获取实际亮暗值。Qt 外观变化时由 UIKit 更新样式，宿主恢复附录。
+
 **主题循环**: 浅色 → 深色 → 跟随系统 → 浅色
 
 ```python
@@ -230,7 +232,7 @@ graph TB
 - **组件**:
   - 顶部标题行（主标题 + 副标题）
   - KPI 卡片区（总请求数、输入 Token、输出 Token、总 Token、缓存命中率、平均耗时，含「较上周期 ±x.x%」同比）
-  - 用量趋势面板（UIKit ChartWidget 日历热力图，GitHub 贡献图风格：行=星期、列=周序；近半年 / 近一年 / 自定义范围；请求数 / 输入 Token / 输出 Token 指标切换；悬停提示显示「日期: 当日值」；无 visualMap 指示条与图例；色带为 UIKit 令牌 primary.subtle→primary，随主题换肤。面板使用内置 `heatmap` 系列以进入直接 Canvas，并在全量构建后清除渲染器显示名，让 Tooltip 回退为日期；渲染按「结构是否变化」分流——指标或区间变化走 `set_option` 全量重建，仅数值刷新走 `set_stream_data` 增量通路（不重建 option / 坐标系 / 渲染器），增量写入失败自动回退全量重建；全量重建后必须调用 `invalidate_all_caches()`，原因见 `docs/utils/uikit-theme.md` §6.2）
+  - 用量趋势面板（UIKit ChartWidget 日历热力图，GitHub 贡献图风格：行=星期、列=周序；近半年 / 近一年 / 自定义范围；请求数 / 输入 Token / 输出 Token 指标切换；悬停提示显示「日期: 当日值」；无 visualMap 指示条与图例；色带为 UIKit 令牌 primary.subtle→primary，随主题换肤。面板使用内置 `heatmap` 系列以进入直接 Canvas，并在全量构建后清除渲染器显示名，让 Tooltip 回退为日期；渲染按「结构是否变化」分流——指标或区间变化走 `set_option` 全量重建，仅数值刷新走 `set_stream_data` 增量通路（不重建 option / 坐标系 / 渲染器），增量写入失败自动回退全量重建；宿主全量重建并调整提示信息后调用 `invalidate_all_caches()`，详见 `docs/utils/uikit-theme.md` §6.2）
   - 使用历史面板（Provider / Model / 对话ID 筛选 + 明细表格 + 分页）
   - 明细表格（10 列：时间、Provider、Model、输入、输出、总Token、缓存命中、缓存Token、耗时、流式；按时间倒序，最新记录在第 1 页）
   - 分页控件（每页 50 条）
@@ -244,8 +246,8 @@ flowchart TD
     A[__init__] --> B[super.init]
     B --> C[设置窗口属性 - FramelessWindow + TranslucentBackground]
     C --> D[设置窗口尺寸]
-    D --> E[获取当前主题 current_theme_mode]
-    E --> F[加载保存的主题 _load_saved_theme]
+    D --> E[获取主题偏好 requested_theme_mode]
+    E --> F[加载主题和技能面板偏好 _load_interface_preferences]
     F --> G[创建中心容器 _container]
     G --> H[创建 CustomTitleBar]
     H --> I[_create_menus 创建菜单]
@@ -266,78 +268,18 @@ flowchart TD
     R --> R2[阴影位图惰性缓存置位 _shadow_pixmap=None]
     R2 --> R3[setMouseTracking 开启鼠标追踪]
     R3 --> R4[托盘状态变量 + _setup_tray 接线]
-    R4 --> S[完成]
+    R4 --> S[连接框架与插件语言变更信号]
 ```
 
+主窗口先设置窗口标志、原生边框和 RHI Surface。接着通过 `_load_interface_preferences()` 加载已保存的主题与技能面板模式。其余初始化按以下顺序执行。
+
+| 方法 | 职责 |
+|------|------|
+| `_build_window_content()` | 创建中央容器、标题栏、菜单和主布局，应用容器样式并监听 UIKit 换肤。 |
+| `_setup_window_interaction()` | 准备阴影位图、边缘拖动、鼠标追踪和托盘状态，设置退出防重入标志。 |
+| `_connect_language_signals()` | 连接主窗口翻译和插件按钮名称刷新信号。 |
+
 ```python
-def __init__(self):
-    super().__init__()
-
-    # 无边框窗口先配置原生边框，再匹配 RHI Surface；Windows 使用非分层宿主
-    self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-    self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-    prepare_native_window_frame(self)
-    prepare_rhi_surface(self)
-    # 窗口尺寸常量为 ui/main_window.py 模块级常量：
-    # WINDOW_MIN_WIDTH/HEIGHT = 800/600，WINDOW_DEFAULT_WIDTH/HEIGHT = 1024/768
-    self.setMinimumSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
-    self.resize(WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT)
-
-    # 获取当前主题（UIKit 主题模式）
-    self._current_theme = current_theme_mode()
-
-    # 主题映射
-    self._theme_map = {'light': 'dark', 'dark': 'auto', 'auto': 'light'}
-
-    # 加载保存的主题设置
-    self._load_saved_theme()
-
-    # 创建主容器（用于圆角效果）
-    self._container = QWidget()
-    self._container.setObjectName("mainContainer")
-    self.setCentralWidget(self._container)
-
-    # 主布局
-    self._container_layout = QVBoxLayout(self._container)
-    self._container_layout.setContentsMargins(8, 0, 8, 8)
-    self._container_layout.setSpacing(0)
-
-    # 创建自定义标题栏
-    self._title_bar = CustomTitleBar(self)
-    self._container_layout.addWidget(self._title_bar)
-
-    # 创建菜单
-    self._create_menus()
-
-    # 创建主布局
-    self._create_main_layout()
-
-    # 应用容器样式
-    self._update_container_style()
-
-    # 容器内阴影仍用预渲染位图 + 9 宫格；Windows 外层圆角与阴影由 DWM 提供。
-    # 不使用 QGraphicsDropShadowEffect，避免硬件视口更新时效果源缓存失效；
-    # 不通过 WM_NCCALCSIZE 修改客户区，避免 Qt 与 Windows 坐标系错位。
-    self._shadow_pixmap = None  # 惰性渲染，首次 paintEvent 时生成
-
-    # 边缘 resize 相关变量
-    self._resize_margin = 8
-    self._resize_dir = None
-    self._resize_start = None
-
-    # 开启鼠标追踪，确保 hover 状态下也能及时更新边缘 resize 光标
-    self.setMouseTracking(True)
-
-    # 托盘运行状态（closeEvent 编排用）
-    self._force_quit = False            # 显式退出路径置位，closeEvent 直接放行
-    self._quit_requested = False        # 退出请求幂等守卫（macOS 防重入 terminate:）
-    self._close_dialog_showing = False  # 关闭确认框防重入守卫
-    self._active_plugin = None          # 当前激活插件，托盘子菜单标记用
-
-    # 创建系统托盘管理器并接线
-    self._setup_tray()
-
-
 def _create_main_layout(self) -> None:
     # 创建中间内容布局（隔离 skills_panel 和 work_area）
     content_layout = QVBoxLayout()
@@ -392,44 +334,13 @@ sequenceDiagram
 
     User->>SP: 点击技能按钮
     SP-->>MW: skill_clicked 信号
-    MW->>WA: clear_keep_highlight
+    MW->>WA: plan_mount 后调用 clear_keep_highlight
     MW->>Plugin: get_widget 获取 Widget
     Plugin-->>MW: 返回 Widget
-    MW->>WA: add_widget 添加 Widget
+    MW->>WA: 检查请求，调用 remember_root 和 add_widget
 ```
 
-```python
-def _on_skill_clicked(self, plugin):
-    """
-    处理技能按钮点击事件
-    在工作区显示插件的 widget
-    """
-    # 记录当前激活插件（托盘「正在运行的插件」子菜单标记用）
-    self._active_plugin = plugin
-
-    # 清空工作区（不清除按钮高亮）
-    self.work_area.clear_keep_highlight()
-
-    # 获取插件的 widget 并显示在工作区
-    plugin_widget = plugin.get_widget(parent=self.work_area.get_widget())
-
-    if plugin_widget:
-        self.work_area.add_widget(plugin_widget)
-    else:
-        # 如果插件 widget 创建失败，显示错误信息，并附带“重试”链接
-        # （重试通过链接触发，重新调用本方法）
-        error_label = QLabel(
-            f"无法加载插件：{plugin.plugin_name}　<a href='retry'>点击重试</a>"
-        )
-        error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        error_label.setProperty("error", "true")
-        error_label.style().unpolish(error_label)
-        error_label.style().polish(error_label)
-        error_label.linkActivated.connect(
-            lambda _link, p=plugin: self._on_skill_clicked(p)
-        )
-        self.work_area.add_widget(error_label)
-```
+主窗口在隐藏旧页和获取控件前后核对请求序号。最新点击成功挂载后才更新 `_active_plugin`。构造异常或返回无效对象时记录脱敏日志并显示 `PluginLoadError`，切页后旧提示不能再发起重试。缓存、语言覆盖与回收规则见[工作区](work-area.md)。
 
 ### 5.2 窗口边缘缩放
 
@@ -503,24 +414,26 @@ def _open_about_dialog(self):
     """打开关于对话框"""
     dialog = AboutDialog(self)
     dialog.exec()
+    dialog.deleteLater()
 ```
 
-#### 开源组件许可对话框
+#### 组件许可对话框
 
-通过 **帮助 > 开源组件许可** 打开，展示项目使用的第三方开源组件（依赖）的许可证详情。
+通过 **帮助 > 组件许可** 打开，展示UIKit、MiSans 等内置资源和第三方依赖的许可证详情。
 
 ```python
 # 文件顶部导入：from ui.dialog.license_dialog import LicenseDialog
 
 def _open_license_dialog(self):
-    """打开开源组件许可对话框"""
+    """打开组件许可对话框"""
     dialog = LicenseDialog(self)
     dialog.exec()
+    dialog.deleteLater()
 ```
 
 #### 字体管理对话框
 
-通过 **编辑 > 字体管理...** 打开，提供字体安装/卸载、已安装与系统字体浏览、实时预览与回退提示（底层为 `core/font` 的 `FontManager`，详见 [对话框组件](dialogs.md)）。
+通过 **编辑 > 字体管理...** 打开，提供字体安装/卸载、已安装、内置与系统字体浏览、实时预览与回退提示（底层为 `core/font` 的 `FontManager`，详见 [对话框组件](dialogs.md)）。
 
 ```python
 # 文件顶部导入：from ui.dialog.font_manager_dialog import FontManagerDialog
@@ -529,6 +442,7 @@ def _open_font_manager_dialog(self):
     """打开字体管理对话框（安装/卸载/预览）"""
     dialog = FontManagerDialog(self)
     dialog.exec()
+    dialog.deleteLater()
 ```
 
 #### LLM 设置对话框
@@ -586,9 +500,9 @@ def _open_plugin_management_dialog(self):
 
 def _on_plugins_changed(self):
     """插件集合或分组排序变化后的统一刷新"""
+    self._active_plugin = None
+    self.work_area.clear(retain=self.plugin_manager.get_all_plugins())
     self.skills_panel.load_skills_from_manager()
-    # 清空工作区，避免残留已卸载插件的 Widget
-    self.work_area.clear()
 ```
 
 > **注意**：`PluginOrderDialog`（`ui/dialog/plugin_order_dialog.py`）为遗留代码，无菜单入口、无实际调用方（仅 `ui/dialog/__init__.py` 仍残留 re-export）；其排序功能已被 `PluginManagementDialog` 的「分组与排序」页取代。
@@ -606,8 +520,7 @@ def _on_github_plugin_installed(self, results):
     """GitHub 插件安装完成后的回调：重新加载插件并刷新技能面板"""
     # 重新扫描插件目录加载新插件（此前只刷新面板导致新插件不可见）
     self.plugin_manager.reload_plugins()
-    self.skills_panel.load_skills_from_manager()
-    self.work_area.clear()
+    self._on_plugins_changed()
     # 注意：安装结果提示由 GitHubPluginInstallDialog 统一弹出，
     # 此处不再重复弹窗（避免安装成功时出现双弹窗）。
 ```
@@ -652,11 +565,11 @@ def changeEvent(self, event):
 
 ## 7. 应用关闭生命周期
 
-主窗口只负责发出退出请求。事件循环结束后，`ApplicationLifecycle` 先停止外部调用、
-新任务和插件任务，再关闭 MCP、卸载插件、关闭任务管理器与 LLM、冲刷用量并关闭
-DataProvider，最后调用 `QApplication.closeAllWindows()`。UI 不再先于后台资源销毁，
-避免工作线程或插件回调访问已删除控件。`ShutdownReport` 提供每一步状态、耗时、
-异常和全局超时结果；单步失败不跳过后续清理。
+主窗口发出退出请求。`main.py` 在 Qt `aboutToQuit` 时开始清理，若事件循环直接返回，`finally` 会调用同一个幂等入口。主窗口通过 `prepare_shutdown()` 禁止新操作和二次确认。此时才收集已启动的服务，避免为关闭而创建新单例。
+
+`ApplicationLifecycle` 顺序停止外部调用和新任务、请求插件任务停止、关闭 MCP、卸载插件、关闭任务管理器与 LLM、冲刷用量、关闭 DataProvider，最后关闭窗口并处理 `DeferredDelete`。插件卸载和界面清理在 GUI 线程执行。
+
+`ShutdownReport` 逐步记录成功、跳过、失败或超时，并包含耗时与脱敏错误。单步失败后仍尝试后续步骤。全局截止期限制等待时间，无法强行中断插件回调或不协作的线程。
 
 ---
 
