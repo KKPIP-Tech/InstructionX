@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/KKPIP-Tech/InstructionX/actions/workflows/test.yml/badge.svg)](https://github.com/KKPIP-Tech/InstructionX/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/Python-3.14+-blue.svg)](https://www.python.org/)
-[![PySide6](https://img.shields.io/badge/PySide6-6.12.0+-green.svg)](https://doc.qt.io/qtforpython/)
+[![PySide6](https://img.shields.io/badge/PySide6-6.12.0-green.svg)](https://doc.qt.io/qtforpython/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)](#)
 [![Version](https://img.shields.io/badge/Alpha-1.1.4%20CE-red.svg)](#)
 [![License](https://img.shields.io/badge/License-AGPL--3.0%2B%20%2B%20%C2%A77%20Terms-blue.svg)](LICENSE)
@@ -29,7 +29,8 @@ InstructionX 负责桌面应用中那些不太有趣、但每个工具都绕不�
 - SQLite WAL 持久化、私有/公开数据命名空间、数据变更订阅。
 - 普通、高优先级和长期任务分别使用有界线程池，支持定时、取消和持久化恢复。
 - 中英文等四种界面语言、应用级字体管理、系统托盘。
-- UIKit 提供 59 个组件、13 种布局、52 个动画，以及图表、蓝图、代码编辑器和 Mermaid。
+- UIKit 提供 197 个 QWidget 组件、13 种布局、52 个动画，以及图表、蓝图、代码编辑器和 Mermaid。
+- 本软件使用了 MiSans 字体。UIKit 随应用在当前进程注册内置字体，用户字体仍由字体管理器单独维护。详见[第三方声明](licenses/InstructionX_UIKit-THIRD-PARTY.md)。
 - 无 UI 的关键插件服务可以放到独立进程中；默认同进程运行，不强制隔离。
 
 ## 先跑起来
@@ -162,7 +163,7 @@ class MyPlugin(IPlugin):
 | `data/tasks.json` | 后台任务状态 |
 | `data/llm_usage.db` | LLM 用量记录 |
 | `data/conversations.db` | LLM 会话与消息 |
-| `data/fonts/` | 应用安装的字体及注册表 |
+| `data/fonts/` | 用户或插件安装的字体及注册表 |
 | `logs/application.log` | 应用日志 |
 
 旧的 `llm_usage.json` 和 `conversations.json` 只用于迁移或旧路径兼容，不再是默认存储格式。
@@ -190,14 +191,14 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 
 CI 使用 Windows + Python 3.14，在任意分支 push、所有 PR、手动触发和每周定时任务中运行，包括锁文件检查、依赖审计、完整测试及快速故障/契约门禁。`scripts/` 还提供 UIKit、MCP、i18n 和核心链路的独立冒烟脚本。
 
-更多设计和接口文档在 [docs/](docs/README.md)，UIKit 1.0.4 的迁移说明见 [这里](docs/ui/uikit-migration-alpha-v104.md)。
+更多设计和接口文档在 [docs/](docs/README.md)，[UIKit 集成与插件兼容说明](docs/utils/uikit-theme.md)记录了 1.0.5 的使用约定。更早版本的插件请先查阅 [1.0.4 迁移指南](docs/ui/uikit-migration-alpha-v104.md)。
 
 ## 技术栈
 
 | 项目 | 版本 |
 |---|---|
 | Python | >= 3.14 |
-| PySide6 | >= 6.12.0 |
+| PySide6 | 6.12.0 |
 | mcp | >= 1.30.0, < 2 |
 | requests / aiohttp | >= 2.32 / >= 3.14.5 |
 | meteorjson[orjson] | >= 3.13.0, < 4 |
@@ -205,7 +206,7 @@ CI 使用 Windows + Python 3.14，在任意分支 push、所有 PR、手动触�
 | packaging | >= 23.0 |
 | qrcode[pil] | >= 7.4 |
 | numpy | >= 2.0 |
-| InstructionX_UIKit | 内置 alpha-v1.0.4 |
+| InstructionX_UIKit | 内置 alpha-v1.0.5 |
 
 ## 许可证
 

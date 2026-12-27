@@ -12,7 +12,7 @@ from typing import List, Optional, Tuple
 from PySide6.QtWidgets import (
     QMainWindow, QWidget,
     QVBoxLayout,
-    QDialog, QLabel,
+    QDialog,
     QApplication, QGraphicsBlurEffect, QGraphicsScene
 )
 from PySide6.QtGui import (
@@ -38,6 +38,7 @@ from ui.dialog.github_plugin_install_dialog import GitHubPluginInstallDialog
 from ui.dialog.github_key_manager_dialog import GitHubKeyManagerDialog
 from ui.dialog.language_dialog import LanguageDialog
 from ui.dialog.llm_settings import LLMSettingsDialog
+from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
 from ui.usage_panel import UsagePanel
@@ -57,13 +58,15 @@ from core.plugin.plugin_startup import (
 from core.github import get_github_key_manager
 from core.data.data_provider import DataProvider, DataNamespace
 from core.interfaces import IPlugin, TaskStatus
+from core.observability.sanitize import sanitize_text
 from core.interfaces.health import HealthSnapshot, sanitize_health_message
 from core.plugin.service_health import PluginServiceHealth
 from core.task.background_task import BackgroundTaskManager
 from core.llm.llm_provider import get_llm_provider
 from core.i18n import tr, get_language_manager
 from utils.logging_tools import LoggerManager, get_name
-from ui.uikit_theme import apply_uikit_theme, current_theme_mode
+from ui.uikit_theme import apply_uikit_theme, requested_theme_mode
+from InstructionX_UIKit.theme import ThemeManager
 from ui.rhi_surface import prepare_rhi_surface
 from ui.native_window_frame import prepare_native_window_frame
 from InstructionX_UIKit import T
@@ -161,6 +164,7 @@ def _draw_shadow_tiles(painter: QPainter, pixmap: QPixmap,
 APP_CONFIG_PLUGIN_ID = "__app_config__"
 THEME_SETTING_KEY = "theme"
 SKILLS_PANEL_MODE_SETTING_KEY = "skills_panel_mode"
+_WINDOW_RESIZE_MARGIN = 8
 
 # 托盘图标路径（基于本文件位置推导，与 main.py 中窗口图标同一推导方式，
 # 避免相对 CWD 失效）
@@ -192,14 +196,8 @@ class InstructionXMainWindow(QMainWindow):
     """
 
     def __init__(self):
-        """
-        初始化主窗口
-
-        设置窗口尺寸，创建菜单栏，初始化插件系统。
-        """
-
+        """先初始化原生窗口与用户偏好，再构造插件界面和托盘。"""
         super().__init__()
-
         self._logger = LoggerManager()
         self._startup_failure_dialog_shown = False
 
@@ -215,8 +213,8 @@ class InstructionXMainWindow(QMainWindow):
         self.setMinimumSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         self.resize(WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT)
 
-        # 获取当前主题
-        self._current_theme = current_theme_mode()
+        # 菜单记录用户偏好，系统亮暗变化不应把 auto 改为固定模式。
+        self._current_theme = requested_theme_mode()
 
         # 主题映射：浅色 → 深色 → 跟随系统
         self._theme_map = {'light': 'dark', 'dark': 'auto', 'auto': 'light'}
@@ -224,6 +222,12 @@ class InstructionXMainWindow(QMainWindow):
         # SkillsPanel 尚未创建，先加载模式供菜单和布局使用
         self._load_interface_preferences()
 
+        self._build_window_content()
+        self._setup_window_interaction()
+        self._connect_language_signals()
+
+    def _build_window_content(self) -> None:
+        """按标题栏、菜单、插件区域的依赖顺序组装内容并监听换肤。"""
         # 创建主容器（用于圆角效果）
         self._container = QWidget()
         self._container.setObjectName("mainContainer")
@@ -249,7 +253,10 @@ class InstructionXMainWindow(QMainWindow):
 
         # 应用容器样式
         self._update_container_style()
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
 
+    def _setup_window_interaction(self) -> None:
+        """配置边缘拖动、托盘及退出守卫，在接收用户输入前建立状态。"""
         # 容器内阴影：预渲染位图 + 9 宫格绘制（见 paintEvent）。
         # 不用 QGraphicsDropShadowEffect：它会把整个容器子树的绘制重定向到
         # 离屏缓存，而硬件加速视口的帧更新无法触发效果源缓存失效。
@@ -258,7 +265,7 @@ class InstructionXMainWindow(QMainWindow):
         self._shadow_pixmap = None  # 惰性渲染，首次 paintEvent 时生成
 
         # 边缘 resize 相关变量
-        self._resize_margin = 8  # 边缘检测区域宽度
+        self._resize_margin = _WINDOW_RESIZE_MARGIN
         self._resize_dir = None  # 当前 resize 方向
         self._resize_start = None  # resize 起始位置和窗口大小
 
@@ -275,7 +282,8 @@ class InstructionXMainWindow(QMainWindow):
         # 创建系统托盘管理器并接线
         self._setup_tray()
 
-        # 语言切换时集中重设主窗口文案（Qt 对象销毁时自动断开连接）
+    def _connect_language_signals(self) -> None:
+        """语言切换时刷新主窗口文案与技能名称，Qt 在窗口销毁时断开连接。"""
         manager = get_language_manager()
         manager.language_changed.connect(self._retranslate_ui)
         # 技能面板的插件按钮名取自 plugin.plugin_name（插件可本地化该名称），
@@ -515,41 +523,37 @@ class InstructionXMainWindow(QMainWindow):
         # 连接技能点击信号
         self.skills_panel.skill_clicked.connect(self._on_skill_clicked)
 
-    def _on_skill_clicked(self, plugin):
-        """
-        处理技能按钮点击事件
-
-        清除工作区并显示被点击插件的用户界面。
-        注意：不清除按钮的高亮状态，以指示当前激活的插件。
-
-        Args:
-            plugin: 被点击的插件实例
-        """
-        # 记录当前激活插件（托盘「正在运行的插件」子菜单标记用）
-        self._active_plugin = plugin
-
-        # 清空工作区（不清除按钮高亮）
-        self.work_area.clear_keep_highlight()
-
-        # 获取插件的 widget 并显示在工作区
-        plugin_widget = plugin.get_widget(parent=self.work_area.get_widget())
-        if plugin_widget:
-            self.work_area.add_widget(plugin_widget)
-        else:
-            # 如果插件 widget 创建失败，显示错误信息，并附带“重试”链接
-            # （保持向工作区添加 QLabel 的接口约定，重试通过链接触发）
-            error_label = QLabel(
-                tr("main_window", "work_area.load_error", name=plugin.plugin_name)
-            )
-            error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            error_label.setProperty("error", "true")
-            error_label.style().unpolish(error_label)
-            error_label.style().polish(error_label)
-            error_label.setToolTip(tr("main_window", "work_area.load_error.tooltip"))
-            error_label.linkActivated.connect(
-                lambda _link, p=plugin: self._on_skill_clicked(p)
-            )
-            self.work_area.add_widget(error_label)
+    def _on_skill_clicked(self, plugin: IPlugin) -> None:
+        """仅最后一次点击可以挂载页面，失败时允许用户从工作区重试。"""
+        if self._quit_requested:
+            return
+        self._active_plugin = None
+        area = self.work_area
+        request = area.plan_mount()
+        area.clear_keep_highlight()
+        if not area.is_current(request) or self._quit_requested:
+            return
+        try:
+            root = plugin.get_widget(parent=area.get_widget())
+            if not area.is_current(request) or self._quit_requested:
+                area.discard_stale(plugin, root)
+                return
+            if root is None:
+                raise ValueError("插件未返回界面控件")
+            area.remember_root(plugin, root)
+            if not area.is_current(request) or self._quit_requested:
+                return
+            area.add_widget(root)
+            if area.is_current(request):
+                self._active_plugin = plugin
+        except Exception as exc:
+            plugin_id = getattr(plugin, "plugin_id", None) or type(plugin).__name__
+            self._logger.error(get_name(), f"插件 {plugin_id} 界面加载失败: {sanitize_text(exc)}")
+            area.discard_failed(request)
+            if not area.is_current(request) or self._quit_requested:
+                return
+            error = PluginLoadError(str(plugin.plugin_name), lambda: self._on_skill_clicked(plugin))
+            area.add_widget(error)
 
     def _open_plugin_management_dialog(self):
         """打开插件管理对话框（安装/升级/降级/卸载/分组/排序）"""
@@ -561,6 +565,7 @@ class InstructionXMainWindow(QMainWindow):
         """打开字体管理对话框（安装/卸载/预览）"""
         dialog = FontManagerDialog(self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_language_dialog(self):
         """打开界面语言选择对话框（确定后实时切换语言）"""
@@ -578,9 +583,9 @@ class InstructionXMainWindow(QMainWindow):
 
     def _on_plugins_changed(self):
         """插件集合或分组排序变化后的统一刷新"""
+        self._active_plugin = None
+        self.work_area.clear(retain=self.plugin_manager.get_all_plugins())
         self.skills_panel.load_skills_from_manager()
-        # 清空工作区，避免残留已卸载插件的 Widget
-        self.work_area.clear()
 
     def _open_update_dialog(self):
         """手动打开检查更新对话框；除此入口外不创建检查任务。"""
@@ -598,11 +603,13 @@ class InstructionXMainWindow(QMainWindow):
         """打开关于对话框"""
         dialog = AboutDialog(self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_license_dialog(self):
-        """打开开源许可对话框"""
+        """打开组件许可对话框"""
         dialog = LicenseDialog(self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_github_plugin_install_dialog(self):
         """打开从 GitHub 安装插件对话框"""
@@ -614,8 +621,7 @@ class InstructionXMainWindow(QMainWindow):
         """GitHub 插件安装完成后的回调：重新加载插件并刷新技能面板"""
         # 重新扫描插件目录加载新插件（此前只刷新面板导致新插件不可见）
         self.plugin_manager.reload_plugins()
-        self.skills_panel.load_skills_from_manager()
-        self.work_area.clear()
+        self._on_plugins_changed()
         # 注意：安装结果提示由 GitHubPluginInstallDialog 统一弹出，
         # 此处不再重复弹窗（避免安装成功时出现双弹窗）。
 
@@ -642,10 +648,9 @@ class InstructionXMainWindow(QMainWindow):
                 DataNamespace.PRIVATE, "auto"
             )
 
-            # 如果保存的主题不是 auto，则应用它
-            if saved_theme != "auto":
-                self._current_theme = saved_theme
-                apply_uikit_theme(QApplication.instance(), saved_theme)  # type: ignore
+            if saved_theme != self._current_theme:
+                apply_uikit_theme(QApplication.instance(), saved_theme)
+                self._current_theme = requested_theme_mode()
         except Exception as e:
             # 加载失败时使用默认主题，但不静默吞掉错误
             self._logger.warning(get_name(), f"加载保存的主题设置失败，使用默认主题: {e}")
@@ -746,13 +751,17 @@ class InstructionXMainWindow(QMainWindow):
         self._menu_theme_action.setText(
             tr("main_window", "menu.edit.toggle_theme.current", label=label))
 
+    def _on_theme_changed(self, _effective: str) -> None:
+        """跟随系统和插件发起的换肤，不把临时模式写入用户配置。"""
+        self._current_theme = requested_theme_mode()
+        self._update_container_style()
+        self._update_theme_action_text()
+
     def _cycle_theme(self):
         """循环切换主题：浅色 → 深色 → 跟随系统"""
         next_theme = self._theme_map.get(self._current_theme, 'auto')
         self._current_theme = next_theme
         apply_uikit_theme(QApplication.instance(), next_theme)  # type: ignore
-        self._update_container_style()
-        self._update_theme_action_text()
         self._save_theme(next_theme)
 
     def _open_llm_settings_dialog(self):
@@ -784,6 +793,7 @@ class InstructionXMainWindow(QMainWindow):
         usage_panel = UsagePanel(dialog)
         layout.addWidget(usage_panel)
         dialog.exec()
+        dialog.deleteLater()
 
     # ===============================================================
     # AI 菜单
@@ -1137,6 +1147,12 @@ class InstructionXMainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
         self._tray_manager.hide()
+
+    def prepare_shutdown(self) -> None:
+        """收到应用退出通知后阻止关窗确认和再次请求 quit，停止接收新操作。"""
+        self._force_quit = True
+        self._quit_requested = True
+        self.setEnabled(False)
 
     def _quit_application(self) -> None:
         """真正退出程序（托盘菜单「退出」调用）：用户意图已明确，不再询问。"""

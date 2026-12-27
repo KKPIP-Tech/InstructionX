@@ -341,12 +341,16 @@ stateDiagram-v2
     注册表 --> 注册API: _auto_register_plugin_api
     注册API --> 注册面板: UI 层构建 SkillsPanel
     注册面板 --> 等待点击: 用户交互
-    等待点击 --> 创建UI: 首次点击
-    等待点击 --> 返回缓存: 后续点击
-    创建UI --> 缓存Widget: Widget 创建完成
-    缓存Widget --> 等待点击
+    等待点击 --> 创建UI: 未命中缓存
+    等待点击 --> 返回缓存: 缓存命中
+    创建UI --> 等待点击: 挂载页面或显示重试
     返回缓存 --> 等待点击
+    等待点击 --> 释放资源: 重载或退出
+    释放资源 --> 扫描目录: 重载
+    释放资源 --> [*]: 退出
 ```
+
+`core.interfaces.IPlugin` 的默认实现每次创建页面。原 `core.plugin.plugin_interface.IPlugin` 及自定义缓存实现仍可复用 Widget，见[工作区](../../ui/work-area.md)。插件热重载和退出调用同一套实例回收逻辑，详见[插件管理器](plugin-manager.md)。
 
 > **说明**：「注册面板」及之后的状态属于 UI 层——`PluginManager` 的加载链路止于「写入 `_plugin_registry` 并调用 `_auto_register_plugin_api()`」；SkillsPanel 由 `ui/main_window.py` 在 `load_plugins()` 完成后构建，通过 `load_skills_from_manager()` 读取已加载插件。
 

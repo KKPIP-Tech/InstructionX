@@ -624,7 +624,7 @@ graph LR
 ```
 
 - **设计令牌**：`tokens.py` 定义 LIGHT / DARK 两套令牌（颜色 / 字号 / 间距 / 圆角 / 阴影 / 动画），运行时经 `T()` 取当前主题值；亮/暗双主题完全由令牌参数化
-- **主题切换**：`apply_uikit_theme(app, theme)` 为唯一全局入口（light/dark/auto，auto 读取 Windows 注册表 `AppsUseLightTheme`），经 `ThemeManager.set_mode` 切换后重置「build_qss + 兼容附录」完整样式表；主题选择持久化在 DataProvider `__app_config__/theme`
+- **主题切换**通过 `apply_uikit_theme(app, theme)` 传入 light、dark 或 auto，auto 映射到 UIKit `system` 并跟随 Qt 系统配色。`requested_theme_mode()` 返回菜单偏好，`current_theme_mode()` 返回生效的亮色或暗色。宿主监听换肤并重新附加兼容样式。主题偏好保存在 DataProvider `__app_config__/theme`。
 - **排除区兼容附录**：`_build_compat_qss()` 为 CustomTitleBar / SkillsPanel / WorkArea 占位标签保留原选择器结构与尺寸，颜色实时取 `T()` 令牌（详见 [UIKit 主题系统](../utils/uikit-theme.md)）
 
 ---

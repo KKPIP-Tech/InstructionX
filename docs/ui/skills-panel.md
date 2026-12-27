@@ -110,6 +110,7 @@ graph TB
 - `set_active(active)`：仅在紧凑模式允许显示导航。
 - `set_row_height(row_height)`：同步导航按钮高度和 UIKit 图标尺寸。
 - `refresh()`：根据溢出和滚动位置更新可见性与左右按钮禁用状态。
+- `schedule_refresh()` 复用导航控件拥有的单次 `QTimer`。页面销毁时清除失效引用。执行回调时再取当前页，切页不滚动旧页，销毁导航后不再收到排队刷新。
 
 普通/禁用图标分别取 `color.text.secondary` / `color.text.disabled`，并通过 `ThemeManager.theme_changed` 重建；导航 Tooltip 接入框架四语言。
 
@@ -319,25 +320,7 @@ self.skills_panel.skill_clicked.connect(self._on_skill_clicked)
 
 ### 6.2 处理技能点击
 
-```python
-def _on_skill_clicked(self, plugin):
-    """处理技能按钮点击"""
-    # 清除工作区（不清除按钮高亮）
-    self.work_area.clear_keep_highlight()
-
-    # 获取并显示插件 Widget
-    plugin_widget = plugin.get_widget(parent=self.work_area.get_widget())
-    if plugin_widget:
-        self.work_area.add_widget(plugin_widget)
-    else:
-        # 如果插件 widget 创建失败，显示错误信息
-        error_label = QLabel(f"无法加载插件：{plugin.plugin_name}")
-        error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        error_label.setProperty("error", "true")
-        error_label.style().unpolish(error_label)
-        error_label.style().polish(error_label)
-        self.work_area.add_widget(error_label)
-```
+`skill_clicked` 连接到 `InstructionXMainWindow._on_skill_clicked()`。主窗口检查挂载请求是否仍有效，再交付插件 Widget。按钮只负责发出信号和维护选中样式。缓存保留、重试和卸载见[工作区](work-area.md)。
 
 ---
 

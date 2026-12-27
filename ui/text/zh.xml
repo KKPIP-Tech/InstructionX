@@ -31,9 +31,8 @@
       <text key="window.title">关于</text>
       <text key="logo.placeholder">Logo</text>
       <text key="copyright">© 2025-2026 dakuang 版权所有，保留所有权利。</text>
-      <text key="statement"><![CDATA[本软件为专有软件，商业使用超过阈值需获得授权。
-  Proprietary software.
-  Commercial use requires authorization if thresholds are exceeded.]]></text>
+      <text key="misans">本软件使用了 MiSans 字体。</text>
+      <text key="statement">采用 GNU AGPL v3 或更高版本，附第 7 条附加条款。商业授权及第三方许可请参阅 LICENSE 和组件许可。</text>
   </group>
 
   <group name="dialog_update">
@@ -72,6 +71,7 @@
       <text key="title">字体管理</text>
       <text key="search.placeholder">搜索字体...</text>
       <text key="group.installed">已安装字体</text>
+      <text key="group.bundled">内置字体（只读）</text>
       <text key="group.system">系统字体</text>
       <text key="list.empty_hint">（尚未安装字体）</text>
       <text key="preview.sample_text">InstructionX 字体预览 Font Preview 0123 ABCabc</text>
@@ -212,7 +212,7 @@
   </group>
 
   <group name="dialog_license">
-      <text key="title">开源组件许可</text>
+      <text key="title">组件许可</text>
       <text key="search.placeholder">搜索名称...</text>
       <text key="list.empty">未找到匹配的许可证</text>
       <text key="category.dependency">依赖</text>
@@ -535,7 +535,7 @@
       <text key="menu.help">帮助</text>
       <text key="menu.help.check_updates">检查更新...</text>
       <text key="menu.help.about">关于</text>
-      <text key="menu.help.licenses">开源组件许可</text>
+      <text key="menu.help.licenses">组件许可</text>
       <text key="dialog.usage.title">用量查询</text>
       <text key="work_area.load_error"><![CDATA[无法加载插件：{name}　<a href='retry'>点击重试</a>]]></text>
       <text key="work_area.load_error.tooltip">加载失败，点击“点击重试”重新加载插件</text>

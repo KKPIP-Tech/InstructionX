@@ -42,6 +42,8 @@ jobs:
           $requirements = Join-Path $env:RUNNER_TEMP "security-requirements.txt"
           uv export --frozen --no-dev --no-emit-project --format requirements-txt --no-hashes --output-file $requirements
           uvx --from pip-audit==2.10.1 pip-audit -r $requirements --no-deps --disable-pip -s osv --timeout 30 --progress-spinner off
+      - name: Verify bundled UIKit and Qt resources
+        run: uv run --frozen python -m scripts.smoke_uikit_sync
       - name: Run tests
         run: uv run --frozen python -m pytest test/ -q --tb=short -p no:cacheprovider
       - name: Run quick fault and contract gates

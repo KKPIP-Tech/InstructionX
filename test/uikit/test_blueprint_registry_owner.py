@@ -98,10 +98,12 @@ class TestCompatibility:
         assert registry.spec("ns_compat_node") is None
 
     def test_builtin_start_available_in_all_namespaces(self, registry):
-        """内置 start 全局注册，无 owner 与任意 owner 下均解析到同一定义。"""
+        """内置 start 全局注册，跨 owner 返回内容一致、分别本地化的规格。"""
         global_start = registry.spec("start")
         assert global_start is not None
-        assert registry.spec("start", owner=OWNER_A) is global_start
+        inherited = registry.spec("start", owner=OWNER_A)
+        assert inherited == global_start
+        assert inherited is not global_start
         node = registry.create("start", owner=OWNER_B)
         assert _pin_ids(node.outputs) == ["out"]
 

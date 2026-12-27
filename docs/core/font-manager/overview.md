@@ -6,7 +6,9 @@
 
 ## 1. 概述
 
-`FontManager` 是 InstructionX 的框架级字体子系统，负责字体的安装、卸载、注册表持久化与系统字体回退。**框架本身不捆绑任何第三方字体**——所有字体均由用户在字体管理对话框中安装，或由插件经 API 安装。
+`FontManager` 是 InstructionX 的框架级字体子系统，负责字体的安装、卸载、注册表持久化与系统字体回退。注册表仅记录用户或插件通过 API 安装的字体。
+
+UIKit 在应用主题初始化时从 `resources/uikit.rcc` 注册 13 份 MiSans Global 字体资源，首选 `MiSans VF`。应用字体 ID 和 Qt 返回的家族名及别名归 UIKit 管理，既不会复制到 `data/fonts/`，也不会写入 `FontRecord`。内置字体仅在本进程可用，实际别名取决于平台。详见[组件声明](../../../licenses/InstructionX_UIKit-THIRD-PARTY.md)。
 
 **模块位置**: `core/font/`
 
@@ -88,7 +90,7 @@ class FontRecord:
 
 ### 4.5 is_available(family) -> bool
 
-检查字体家族是否可用：**框架安装 ∪ 系统字体**（后者经 `QFontDatabase.families()` 判断）。
+检查字体家族是否可用：框架安装记录或 `QFontDatabase.families()` 可见的家族，后者包含已成功注册的内置字体和系统字体。
 
 ### 4.6 resolve_family(requested, fallbacks=None) -> str
 
@@ -206,9 +208,9 @@ family = font_manager.resolve_family("得意黑", fallbacks=["Microsoft YaHei"])
 
 框架提供图形化管理入口 `FontManagerDialog`（`ui/dialog/font_manager_dialog.py`，主窗口「编辑 → 字体管理...」打开）：
 
-- 左栏（280px）：搜索框 + 字体列表，分「已安装字体」（框架管理，来自 `FontRecord`）与「系统字体」（`QFontDatabase.families()`，只读）两个分组；
+- 左栏（280px）：搜索框 + 字体列表，分「已安装字体」「内置字体（只读）」和「系统字体」。内置组按当前应用的实际注册 ID 识别，系统组排除内置组的名称。用户安装的同名字体仍由其独立记录管理。
 - 右栏：示例文本编辑 + 字号调节（8-72，默认 24）+ 实时预览卡片 + 解析结果提示（回退时显示「字体 X 不可用，已回退到系统字体：Y」）；
-- 底部：「安装字体...」（多选文件对话框，过滤 .ttf/.otf/.ttc）/「卸载」（仅选中已安装分组时可用，需确认）/「关闭」。
+- 仅选中「已安装字体」中的记录才能卸载。卸载不会注销同名的内置字体。安装支持多选 .ttf、.otf 和 .ttc 文件。
 
 详见 [对话框组件文档](../../ui/dialogs.md)。
 

@@ -59,11 +59,8 @@
     <text key="window.title">О программе</text>
     <text key="logo.placeholder">Логотип</text>
     <text key="copyright">© 2025-2026 dakuang. Все права защищены.</text>
-    <text key="statement"><![CDATA[Данное программное обеспечение является проприетарным.
-  Коммерческое использование сверх установленных порогов требует авторизации.
-
-  Proprietary software.
-  Commercial use requires authorization if thresholds are exceeded.]]></text>
+    <text key="misans">В программе используется шрифт MiSans.</text>
+    <text key="statement">GNU AGPL v3 или более поздняя версия с дополнительными условиями по разделу 7. Условия коммерческого использования и лицензии сторонних компонентов приведены в LICENSE и списке лицензий.</text>
   </group>
 
   <group name="dialog_update">
@@ -102,6 +99,7 @@
     <text key="title">Управление шрифтами</text>
     <text key="search.placeholder">Поиск шрифта…</text>
     <text key="group.installed">Установленные шрифты</text>
+    <text key="group.bundled">Встроенные шрифты (только чтение)</text>
     <text key="group.system">Системные шрифты</text>
     <text key="list.empty_hint">(Шрифты не установлены)</text>
     <text key="preview.sample_text">InstructionX — образец шрифта 0123 ABCabc АБВгде</text>

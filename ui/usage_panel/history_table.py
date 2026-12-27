@@ -18,7 +18,9 @@ from core.i18n import get_language_manager, tr
 from core.llm.types import UsageRecord
 from InstructionX_UIKit import T, set_property
 from InstructionX_UIKit.components import Button, ComboBox, LineEdit, Table
+from InstructionX_UIKit.theme import ThemeManager
 
+from .appearance import surface_qss
 from .formatting import fmt_latency, to_local_time
 
 
@@ -63,15 +65,6 @@ def _panel_title(text: str) -> QLabel:
     return label
 
 
-def _sub_panel_qss() -> str:
-    """子面板容器（卡片底 + 边框 + 圆角）的实例 QSS，颜色取 UIKit 令牌"""
-    return (
-        f"#usageSubPanel {{ background-color: {T('color.bg.elevated')};"
-        f" border: 1px solid {T('color.border')};"
-        f" border-radius: {T('radius.md')}px; }}"
-    )
-
-
 class HistoryPanel(QFrame):
     """使用历史面板
 
@@ -94,7 +87,7 @@ class HistoryPanel(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("usageSubPanel")
-        self.setStyleSheet(_sub_panel_qss())
+        self.setStyleSheet(surface_qss("#usageSubPanel"))
 
         # 当前下拉选项（语言切换时按原选项重建，仅更新「全部」文案）
         self._provider_options: List[str] = []
@@ -116,6 +109,15 @@ class HistoryPanel(QFrame):
         get_language_manager().language_changed.connect(self._retranslate_ui)
         # 初始按 0 行计算高度，首次数据刷新后随当前页行数自动调整
         self._fit_height_to_rows(0)
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
+
+    def _refresh_theme(self) -> None:
+        """只重绘当前页已有的缓存命中标记，保留分页、筛选与选中行。"""
+        self.setStyleSheet(surface_qss("#usageSubPanel"))
+        for row in range(self._table.rowCount()):
+            item = self._table.item(row, CACHE_HIT_COLUMN)
+            if item is not None and item.data(Qt.ItemDataRole.ForegroundRole) is not None:
+                item.setForeground(QColor(T("color.success")))
 
     # ------------------------------------------------------------------ UI
 

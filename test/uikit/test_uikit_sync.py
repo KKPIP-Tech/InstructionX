@@ -1,4 +1,4 @@
-"""UIKit alpha-v1.0.4 同步副本守卫测试。
+"""UIKit alpha-v1.0.5 同步副本守卫测试。
 
 覆盖版本钉扎、顶层导入唯一性、既有组件、直接 Canvas/RHI 模块、
 流式与缓存 API，以及框架禁止经 ui.InstructionX_UIKit 子包导入的约束。
@@ -7,10 +7,18 @@
 import re
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QWidget
 
-EXPECTED_UIKIT_VERSION = "alpha-v1.0.4"
+from InstructionX_UIKit import set_language, translation_catalog
+from InstructionX_UIKit.charts import CalendarCoord, ChartWidget, chart_font
+from InstructionX_UIKit.charts.series_cartesian import HeatmapSeriesRenderer
+
+EXPECTED_UIKIT_VERSION = "alpha-v1.0.5"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _FORBIDDEN_IMPORT = re.compile(
     r"^\s*(?:from|import)\s+ui\.InstructionX_UIKit", re.MULTILINE
@@ -59,7 +67,7 @@ class TestUIKitBootstrap:
         """顶层包解析到 ui/InstructionX_UIKit 库副本本体。"""
         import InstructionX_UIKit
         module_path = Path(InstructionX_UIKit.__file__).resolve()
-        assert module_path.parent.parent.name == "ui"
+        assert module_path.parent == PROJECT_ROOT / "ui" / "InstructionX_UIKit"
 
 
 class TestUIKitNewCapabilities:
@@ -123,14 +131,29 @@ class TestUIKitNewCapabilitiesV104:
         assert callable(getattr(ChartWidget, "invalidate_all_caches", None))
         assert callable(getattr(ChartWidget, "invalidate_static_layer", None))
 
-    def test_framework_chart_contracts_preserved(self):
-        """框架依赖的月标签、字体和内置热力图契约仍然存在。"""
-        from InstructionX_UIKit.charts import ChartWidget  # noqa: F401
-        from InstructionX_UIKit.charts.axes import _MONTH_LABELS, chart_font
-        from InstructionX_UIKit.charts.series_cartesian import HeatmapSeriesRenderer
-        assert len(_MONTH_LABELS) == 12
+    def test_framework_chart_contracts_preserved(self, qtbot):
+        """同一跨年日历切换语言时，实际绘制的月份、字体及热力图类型均正确。"""
+        assert ChartWidget is not None
         assert callable(chart_font)
         assert issubclass(HeatmapSeriesRenderer, object)
+        root = QWidget()
+        qtbot.addWidget(root)
+        coord = CalendarCoord(root, {"calendar": {"range": ["2025-12-01", "2026-11-30"]}})
+        expected = {
+            "zh": [f"{month}月" for month in range(1, 13)],
+            "en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
+        }
+        for language in ("zh", "en", "zh"):
+            set_language(language, root=root)
+            catalog = translation_catalog(language)
+            months = [catalog[f"chart.month_{index}"] for index in range(1, 13)]
+            assert months == expected[language]
+            coord.layout(QRectF(0, 0, 1600, 320))
+            painter = Mock(spec=QPainter)
+            coord.paint_axes(painter)
+            labels = [call.args[-1] for call in painter.drawText.call_args_list
+                      if call.args[1] & Qt.AlignmentFlag.AlignLeft]
+            assert labels == [months[-1], *months[:-1]]
 
     def test_direct_canvas_and_new_components_importable(self):
         """直接 Canvas、预算滑块和完整 Iconoir 资产可用。"""

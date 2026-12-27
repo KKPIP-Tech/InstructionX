@@ -2,7 +2,7 @@
   "dependencies": [
     {
       "name": "PySide6",
-      "version": ">=6.11.1",
+      "version": "6.12.0",
       "license_type": "LGPL-3.0 / GPL-3.0 / 商业许可（按 Qt 模块）",
       "license_file": "licenses/PySide6.txt",
       "url": "https://pypi.org/project/PySide6/",
@@ -10,11 +10,51 @@
     },
     {
       "name": "Qt Canvas Painter",
-      "version": "6.11.1",
+      "version": "6.12.0",
       "license_type": "GPL-3.0-only",
       "license_file": "licenses/QtCanvasPainter-GPL-3.0.txt",
       "url": "https://doc.qt.io/qt-6/qtcanvaspainter-module.html",
       "copyright": "© Qt Company Ltd."
+    },
+    {
+      "name": "InstructionX_UIKit",
+      "version": "alpha-v1.0.5",
+      "license_type": "GPL-3.0-only",
+      "license_file": "licenses/QtCanvasPainter-GPL-3.0.txt",
+      "url": "https://github.com/KKPIP-Tech/InstructionX_UIKit/tree/alpha-v1.0.5",
+      "copyright": ""
+    },
+    {
+      "name": "MiSans Global",
+      "version": "",
+      "license_type": "MiSans",
+      "license_file": "licenses/InstructionX_UIKit-THIRD-PARTY.md",
+      "url": "https://hyperos.mi.com/font/zh/download/",
+      "copyright": "© 小米科技有限责任公司"
+    },
+    {
+      "name": "Mermaid",
+      "version": "",
+      "license_type": "MIT",
+      "license_file": "licenses/InstructionX_UIKit-THIRD-PARTY.md",
+      "url": "https://github.com/mermaid-js/mermaid",
+      "copyright": "Copyright (c) 2014 - 2026 Knut Sveidqvist"
+    },
+    {
+      "name": "numpy",
+      "version": ">=2.0",
+      "license_type": "BSD-3-Clause",
+      "license_file": "licenses/InstructionX_UIKit-THIRD-PARTY.md",
+      "url": "https://numpy.org/",
+      "copyright": "NumPy Developers"
+    },
+    {
+      "name": "qrcode",
+      "version": ">=7.4 (pil extra)",
+      "license_type": "BSD-3-Clause",
+      "license_file": "licenses/InstructionX_UIKit-THIRD-PARTY.md",
+      "url": "https://github.com/lincolnloop/python-qrcode",
+      "copyright": "python-qrcode contributors"
     },
     {
       "name": "Iconoir",
@@ -34,7 +74,7 @@
     },
     {
       "name": "aiohttp",
-      "version": ">=3.11",
+      "version": ">=3.14.5",
       "license_type": "Apache-2.0",
       "license_file": "",
       "url": "https://pypi.org/project/aiohttp/",
@@ -42,7 +82,7 @@
     },
     {
       "name": "mcp",
-      "version": ">=1.0.0",
+      "version": ">=1.30.0,<2",
       "license_type": "MIT",
       "license_file": "",
       "url": "https://pypi.org/project/mcp/",
@@ -66,7 +106,7 @@
     },
     {
       "name": "matplotlib",
-      "version": ">=3.10",
+      "version": ">=3.11.1",
       "license_type": "PSF-based",
       "license_file": "",
       "url": "https://pypi.org/project/matplotlib/",

@@ -1,92 +1,84 @@
-# -*- coding: utf-8 -*-
-"""应用全局主题入口（基于 InstructionX_UIKit 主题系统）。
+"""将框架的 light / dark / auto 偏好映射到 UIKit 主题。
 
-本模块取代已删除的 ``utils.style_qss`` / ``utils.themes``：
-
-- :func:`apply_uikit_theme` 是应用唯一的全局主题应用入口，支持
-  ``"light" / "dark" / "auto"`` 三模式（auto 读 Windows 注册表解析一次，
-  与旧行为一致）；全局 QSS = UIKit ``build_qss`` + 排除区兼容附录。
-- :func:`current_theme_mode` 返回当前生效模式（"light" | "dark"）。
-
-兼容附录（:func:`_build_compat_qss`）为三个不做 UI 迁移的区域
-（CustomTitleBar / SkillsPanel / WorkArea 占位标签）保留原有选择器结构、
-尺寸与字号；颜色一律实时取 UIKit 令牌 ``T()``（全局配色已统一为 UIKit
-设计，不保留旧 StyleQSS 色板）。附录选择器（objectName / 类名 / 动态属性）
-比 UIKit 的裸类选择器更具体，且拼接在后，同优先级下天然胜出。
-
-注意：UIKit 的 ``ThemeManager.apply()`` 会把不带附录的 QSS 设置到
-QApplication，因此本模块在每次主题变更后重新设置一次「build_qss + 附录」
-的完整样式表，保证附录始终生效。
+auto 使用 UIKit 的 system 模式。系统或插件切换主题后，宿主会补回标题栏、
+技能面板和工作区的专用样式，不替换 UIKit 资源和令牌。
 """
 
 import sys
 
+from PySide6.QtCore import QObject, Slot
 from PySide6.QtWidgets import QApplication
 
-from InstructionX_UIKit import T, build_qss
+from InstructionX_UIKit import T
+from InstructionX_UIKit._theme_refresh import replace_sheet
 from InstructionX_UIKit.theme import ThemeManager
 
-# ===================================================================
-# 模块级常量
-#: 合法主题模式（"auto" 为解析前模式，见 apply_uikit_theme）
+if sys.platform == "win32":
+    import winreg
+
+
 THEME_MODES = ("light", "dark")
-#: 关闭按钮 hover 的 Windows 原生红（沿用旧标题栏行为，非令牌色）
+AUTO_THEME = "auto"
+_SYSTEM_MODE = "system"
 _CLOSE_HOVER_RED = "#E81123"
 
-#: ThemeManager.apply 是否已完成首次全局应用（模块内跟踪）
-_theme_applied = False
+
+class _HostStyle(QObject):
+    """应用拥有的唯一主题监听器，处理系统和插件直接触发的换肤。"""
+
+    def __init__(self, app: QApplication, manager: ThemeManager) -> None:
+        super().__init__(app)
+        self.manager = manager
+        manager.theme_changed.connect(self.refresh)
+
+    @Slot()
+    def refresh(self) -> None:
+        """在新版样式表后附加一次宿主选择器，复用上游的分层刷新策略。"""
+        app = self.parent()
+        sheet = app.styleSheet()
+        appendix = _build_compat_qss()
+        if not sheet.endswith(appendix):
+            replace_sheet(app, sheet + appendix)
 
 
-# ===================================================================
-# 公开接口
-def apply_uikit_theme(app: QApplication, theme: str = "auto") -> None:
-    """应用 UIKit 全局主题。
-
-    流程：auto 解析 → ``ThemeManager.set_mode``（必要时首次 ``apply``）→
-    重新设置「build_qss + 兼容附录」完整样式表。
-
-    Args:
-        app: QApplication 实例
-        theme: 主题模式，``"light"``、``"dark"`` 或 ``"auto"``
-            （auto 读取 Windows 注册表检测一次，解析失败回退 light）
-
-    Raises:
-        ValueError: theme 不是合法模式时抛出
-    """
-    global _theme_applied
-    if theme == "auto":
-        theme = detect_system_theme()
-    if theme not in THEME_MODES:
-        raise ValueError(f"未知主题模式: {theme!r}，应为 {THEME_MODES} 之一")
-
+def apply_uikit_theme(app: QApplication, theme: str = AUTO_THEME) -> None:
+    """应用主题偏好。接受旧 auto 及 UIKit 的 system，非法值抛出 ValueError。"""
+    requested = _SYSTEM_MODE if theme == AUTO_THEME else theme
+    if requested not in (*THEME_MODES, _SYSTEM_MODE):
+        raise ValueError(f"未知主题模式: {theme!r}")
     manager = ThemeManager.instance()
-    if not _theme_applied:
+    binding = getattr(app, "_instructionx_style", None)
+    if manager.mode != requested:
+        manager.set_mode(requested)
+    if binding is None or binding.manager is not manager:
+        if binding is not None:
+            binding.manager.theme_changed.disconnect(binding.refresh)
+            binding.deleteLater()
         manager.apply(app)
-        _theme_applied = True
-    if manager.mode != theme:
-        manager.set_mode(theme)
+        binding = _HostStyle(app, manager)
+        app._instructionx_style = binding
+    binding.refresh()
 
-    # ThemeManager.apply/set_mode 设置的样式表不含兼容附录，统一在此覆盖
-    app.setStyleSheet(build_qss(manager.tokens) + _build_compat_qss())
+
+def requested_theme_mode() -> str:
+    """给菜单和偏好存储返回用户请求的模式，系统跟随始终表示为 auto。"""
+    requested = ThemeManager.instance().mode
+    return AUTO_THEME if requested == _SYSTEM_MODE else requested
 
 
 def current_theme_mode() -> str:
-    """返回当前生效的主题模式（"light" | "dark"）。
-
-    供需要按模式选择资源的代码使用（如 llm_settings 对话框主题）。
-    """
-    return ThemeManager.instance().mode
+    """给自绘控件返回当前生效的 light 或 dark，系统跟随不泄露到配色逻辑。"""
+    return ThemeManager.instance().effective_mode
 
 
 def detect_system_theme() -> str:
-    """检测 Windows 系统主题（读注册表 AppsUseLightTheme）。
+    """保留旧调用方的 Windows 注册表单次检测接口，实时跟随由 Qt 负责。
 
     Returns:
         "dark" 或 "light"；非 Windows 或读取失败时回退 "light"
     """
     if sys.platform == "win32":
         try:
-            import winreg  # noqa: PLC0415  # 仅 Windows 存在的标准库模块，故延迟导入
             key = winreg.OpenKey(
                 winreg.HKEY_CURRENT_USER,
                 r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
@@ -95,7 +87,7 @@ def detect_system_theme() -> str:
             winreg.CloseKey(key)
             return "dark" if value == 0 else "light"
         except OSError:
-            pass
+            return "light"
     return "light"
 
 

@@ -476,7 +476,7 @@ InstructionX/
 │   │   ├── bridge.py         # MCPBridge（桥接器）
 │   │   ├── config.py         # MCP 配置
 │   │   └── plugin_interface.py  # MCP 插件接口
-│   ├── font/                 # 字体子系统（框架不自带字体）
+│   ├── font/                 # 用户和插件安装的字体，与 UIKit 内置 MiSans 分开管理
 │   │   ├── manager.py        # FontManager 单例（安装/卸载/注册表持久化/系统回退）
 │   │   ├── font_record.py    # FontRecord 字体注册记录
 │   │   └── exceptions.py     # FontInstallError
@@ -524,9 +524,10 @@ InstructionX/
 │           └── openai_compatible.py  # 自定义 OpenAI 兼容兜底适配器
 │
 ├── ui/                       # UI 模块
-│   ├── InstructionX_UIKit/  # UIKit 组件库（alpha-v1.0.4：设计令牌 + ThemeManager + 59 组件/布局/图表
+│   ├── InstructionX_UIKit/  # UIKit 组件库（alpha-v1.0.5，197 个 QWidget 组件、布局、图表
 │   │                        #   + 蓝图 + 代码编辑器 + 完整 Iconoir，同步副本不修改）
 │   ├── uikit_bootstrap.py   # sys.path 引导（使 UIKit 以顶层包可导入，main.py 第一个业务 import）
+│   ├── uikit_i18n.py        # 应用语言与插件根控件的局部语言
 │   ├── uikit_theme.py       # 全局主题入口（apply_uikit_theme 三模式 + 排除区兼容附录）
 │   ├── rhi_surface.py       # 顶层 RHI Surface 匹配（窗口标志确定后、show 前调用）
 │   ├── native_window_frame.py # Windows 非分层宿主与 DWM 圆角/阴影，其他平台保持原路径
@@ -613,7 +614,7 @@ flowchart TD
     B0 --> B[QApplication 创建<br/>RHI 由 Qt 按平台自动选择]
     B --> B1[setQuitOnLastWindowClosed False]
     B1 --> C[apply_uikit_theme<br/>UIKit 全局主题，auto 自动检测系统主题]
-    C --> D[get_language_manager 初始化 i18n]
+    C --> D[install_uikit_language 连接框架与组件语言]
     D --> D1[LoggerManager 初始化]
     D1 --> D2[sys.excepthook 兜底异常记录]
     D2 --> E[InstructionXMainWindow 创建]
@@ -633,7 +634,7 @@ flowchart TD
     K1 --> L[application.exec<br/>等待用户交互]
 ```
 
-> **托盘与退出**：`main.py` 通过 `setQuitOnLastWindowClosed(False)` 切断「最后一个窗口关闭即退出」的隐式链路，退出时机完全由代码显式控制。主窗口 `closeEvent` 拦截全部关闭路径（自绘叉号 / Alt+F4 / 任务栏关闭），每次弹出 `CloseConfirmDialog` 询问「退出程序 / 最小化到托盘 / 取消」；托盘菜单「退出」与 Windows 注销/关机（`commitDataRequest` 守卫置 `_force_quit`）静默直退。`application.exec()` 返回后由 `ApplicationLifecycle` 统一执行停止外部调用、停止新任务、取消插件任务、关闭 MCP、卸载插件、关闭任务管理器与 LLM、冲刷用量、关闭 DataProvider，最后释放 UI；每一步记录耗时、异常和全局截止期结果。详见 [系统托盘](../ui/system-tray.md)。
+> **托盘与退出**：`main.py` 通过 `setQuitOnLastWindowClosed(False)` 切断「最后一个窗口关闭即退出」的隐式链路，退出时机完全由代码显式控制。主窗口 `closeEvent` 拦截全部关闭路径（自绘叉号 / Alt+F4 / 任务栏关闭），每次弹出 `CloseConfirmDialog` 询问「退出程序 / 最小化到托盘 / 取消」；托盘菜单「退出」与 Windows 注销/关机（`commitDataRequest` 守卫置 `_force_quit`）静默直退。`main.py` 在 `aboutToQuit` 时收集已启动服务，若事件循环直接返回则补做一次。`ApplicationLifecycle` 统一执行停止外部调用、停止新任务、取消插件任务、关闭 MCP、卸载插件、关闭任务管理器与 LLM、冲刷用量、关闭 DataProvider，最后释放 UI；每一步记录耗时、异常和全局截止期结果。详见 [系统托盘](../ui/system-tray.md)。
 
 ---
 

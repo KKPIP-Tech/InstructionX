@@ -6,9 +6,9 @@
 
 ## 1. 概述
 
-`WorkArea` 是应用程序的工作区组件，负责显示和管理插件的 Widget。
+`WorkArea` 是主窗口拥有的 `QObject`，负责插件页面的挂载、切换和回收。页面容器由 `get_widget()` 返回。
 
-**文件位置**: `ui/work_area/work_area.py`
+相关实现见 `ui/work_area/work_area.py`、`ui/work_area/load_error.py` 与 `ui/main_window.py` 的 `_on_skill_clicked()`。
 
 ---
 
@@ -30,186 +30,38 @@ graph TB
 
 ---
 
-## 3. 核心概念
+## 3. 页面所有权
 
-### 3.1 垂直布局
+工作区使用弱引用记录交付的根控件和对应的插件实例标识，容器的 Qt 父子关系管理对象生命周期。插件交给其他窗口的控件不再由工作区销毁。
 
-WorkArea 使用 `QVBoxLayout`，通过以下方式管理多个 Widget：
+| 场景 | 处理 |
+|------|------|
+| 从 A 切到 B 再回到 A | `clear_keep_highlight()` 从布局取走旧页并隐藏，允许插件复用状态。保留按钮高亮。 |
+| 基础接口每次创建新页 | `core.interfaces.IPlugin.get_widget()` 直接调用 `_create_widget()`。新页成功交付后，`remember_root()` 才淘汰该实例的旧页。 |
+| 使用原插件基类或自定义缓存 | `core.plugin.plugin_interface.IPlugin` 和重写 `get_widget()` 的插件继续管理自己的缓存。工作区仅跟踪实际交付的根。 |
+| 调整分组或顺序 | 主窗口用 `clear(retain=plugin_manager.get_all_plugins())` 保留当前插件实例的隐藏页面。 |
+| 卸载或热重载 | 实例变更后，清除旧实例仍归本容器的根，包括不在布局中的隐藏页面。普通 `clear()` 默认还会调用已注册的高亮清除回调。 |
 
-- 使用 `add_widget()` 将 Widget 添加到布局（显示该 Widget）
-- 使用 `clear()` 或 `clear_keep_highlight()` 移除 Widget
-- `clear()` 移除并销毁（`deleteLater()`）所有 Widget，同时可选触发按钮高亮清除回调；不自动显示占位符
-- `clear_keep_highlight()` 仅隐藏（`hide()`）Widget 而不销毁，保留实例以供 IPlugin 缓存复用，切换插件时使用此方法
+## 4. 切换与重入
 
-### 3.2 Widget 管理
+1. 主窗口先调用 `plan_mount()` 记录预期序号和容器已有的直属页面，再执行 `clear_keep_highlight()`。隐藏旧页可能同步触发插件的 `hideEvent`，进而再次切页。
+2. 清空后、获取插件页面后和绑定局部语言后，分别调用 `is_current()` 确认该请求仍然有效。迟到的返回值交给 `discard_stale()`，避免覆盖新页面。
+3. 有效页面经 `remember_root()` 和 `add_widget()` 显示。主窗口只在请求仍有效时更新当前插件，托盘菜单据此标记激活项。
+4. 插件没有声明 ID 时继承应用语言。提供 ID 时在根控件上绑定该插件的语言覆盖，保留插件自有的局部翻译。详见[多语言子系统](../core/i18n/overview.md)。
 
-- 添加 Widget 到工作区
-- 移除 Widget（可选，保留实例）
-- 清除所有 Widget
+## 5. 失败与重试
 
----
+- 插件返回 `None`、无效 Qt 对象、工作区本身或其父级，或构造时抛出异常，主窗口记录脱敏日志。当前请求调用 `discard_failed()` 清理本次新建且尚未交付的直属页面，保留旧缓存和独立弹窗。
+- `PluginLoadError` 是支持重试的 `QLabel`。插件名称经 HTML 转义，只处理 `retry` 链接。切页时立即释放重试回调并调用 `deleteLater()`，避免用户操作已卸载的实例。
+- 退出时主窗口拒绝新的挂载请求。工作区和错误提示的语言监听随各自的 Qt 对象销毁。
 
-## 4. 核心方法
-
-### 4.1 获取根 Widget
-
-```python
-def get_widget(self) -> QWidget:
-    """
-    获取工作区的根 Widget
-
-    Returns:
-        QWidget: 工作区的根部件
-    """
-```
-
-### 4.2 添加 Widget
+## 6. 嵌入主窗口
 
 ```python
-def add_widget(self, widget: QWidget):
-    """
-    添加 Widget 到工作区
-
-    注意：此方法不负责清空现有 Widget。清空由 clear_keep_highlight() 单独负责，
-    由调用方在 add_widget 之前显式调用。
-
-    Args:
-        widget: 要添加的 QWidget
-    """
-    # 添加新 Widget 并显示
-    self.work_layout.addWidget(widget)
-    widget.show()
+self.work_area = WorkArea(self._container)
+self.work_area.set_clear_highlight_callback(self.skills_panel.clear_active_state)
+self.skills_panel.skill_clicked.connect(self._on_skill_clicked)
 ```
-
-### 4.3 清除工作区
-
-```python
-def clear(self, clear_highlight: bool = True):
-    """
-    清除所有 Widget
-
-    Args:
-        clear_highlight: 是否同时清除按钮高亮状态，默认为 True。
-                       设为 False 时仅清除 Widget，不触发高亮回调。
-    """
-    # 移除并销毁所有 Widget
-    while self.work_layout.count():
-        item = self.work_layout.takeAt(0)
-        if item:
-            widget = item.widget()
-            if widget:
-                widget.deleteLater()
-
-    # 如果需要清除高亮，调用回调（使用 hasattr 做防御性检查）
-    if clear_highlight and hasattr(self, '_clear_highlight_callback'):
-        self._clear_highlight_callback()
-```
-
-### 4.4 清除但保持高亮
-
-```python
-def clear_keep_highlight(self):
-    """
-    清除工作区但不清除按钮高亮状态
-
-    内部实现：遍历布局，调用 hide() 隐藏而非 deleteLater() 销毁 Widget，
-    保留实例以供 IPlugin 缓存复用。用于切换插件时保留技能按钮的选中状态。
-    """
-    while self.work_layout.count():
-        item = self.work_layout.takeAt(0)
-        if item:
-            widget = item.widget()
-            if widget:
-                widget.hide()  # 隐藏而非销毁
-            # 不调用 deleteLater()，保留 widget 实例以便缓存复用
-```
-
-### 4.5 设置清除高亮回调
-
-```python
-def set_clear_highlight_callback(self, callback):
-    """
-    设置清除高亮的回调函数
-
-    Args:
-        callback: 回调函数
-    """
-    self._clear_highlight_callback = callback
-```
-
----
-
-## 5. 内部结构
-
-```python
-class WorkArea:
-    def __init__(self, parent: QWidget):
-        # 父窗口 widget 引用（全项目无外部访问，命名私有化）
-        self._parent_widget = parent
-
-        # 创建根 Widget
-        self.work_area = QWidget(parent)
-
-        # 创建垂直布局
-        self.work_layout = QVBoxLayout(self.work_area)
-        self.work_layout.setContentsMargins(0, 0, 0, 0)
-
-        # 占位符标签
-        self.work_placeholder = QLabel("点击上方技能按钮，在此处显示插件功能")
-        self.work_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.work_placeholder.setProperty("placeholder", "true")
-        self.work_placeholder.style().unpolish(self.work_placeholder)
-        self.work_placeholder.style().polish(self.work_placeholder)
-        self.work_layout.addWidget(self.work_placeholder)
-```
-
-> **注意**：`_clear_highlight_callback` 不在 `__init__` 中初始化，仅由 `set_clear_highlight_callback()` 赋值；`clear()` 通过 `hasattr(self, '_clear_highlight_callback')` 做防御性检查，未设置回调时不会报错。
-
----
-
-## 6. 使用示例
-
-### 6.1 在主窗口中使用
-
-```python
-from ui.work_area.work_area import WorkArea
-
-# 创建工作区
-self.work_area = WorkArea(central_widget)
-main_layout.addWidget(self.work_area.get_widget(), stretch=1)
-
-# 设置清除高亮回调
-self.work_area.set_clear_highlight_callback(
-    self.skills_panel.clear_active_state
-)
-```
-
-### 6.2 显示插件 Widget
-
-```python
-def _on_skill_clicked(self, plugin):
-    """处理技能按钮点击"""
-    # 清除现有内容（保持按钮高亮）
-    self.work_area.clear_keep_highlight()
-
-    # 获取插件 Widget
-    plugin_widget = plugin.get_widget(parent=self.work_area.get_widget())
-
-    # 添加到工作区
-    self.work_area.add_widget(plugin_widget)
-```
-
-### 6.3 清除工作区
-
-```python
-# 清除所有内容（包括按钮高亮）
-self.work_area.clear()
-
-# 清除内容但保持按钮高亮
-self.work_area.clear_keep_highlight()
-```
-
----
 
 ## 7. 布局属性
 
@@ -226,22 +78,17 @@ self.work_area.clear_keep_highlight()
 
 ```mermaid
 flowchart TD
-    A[用户点击技能按钮] --> B[SkillsPanel 发出 skill_clicked 信号]
-    B --> C[MainWindow._on_skill_clicked 接收插件实例]
-    C --> D[WorkArea.clear_keep_highlight 隐藏现有 Widget]
-    D --> E[IPlugin.get_widget 获取插件 Widget]
-
-    E -->|首次| F[_create_widget 创建 UI 并缓存]
-    E -->|后续| G[返回缓存的 Widget]
-
-    F --> H[WorkArea.add_widget 添加到布局]
-    G --> H
-    H --> I[widget.show 显示]
+    A[点击技能] --> B[记录快照并隐藏旧页面]
+    B --> C{请求仍有效}
+    C -->|否| D[保留新请求的结果]
+    C -->|是| E[调用插件 get_widget]
+    E --> F{返回结果}
+    F -->|请求已过期| G[处理迟到控件] --> D
+    F -->|当前请求失败| H[回收未交付页面并显示重试]
+    H -->|重试| A
+    F -->|当前请求成功| I[记录根控件并绑定语言]
+    I --> J[再次检查请求后显示页面]
 ```
-
-> **说明**：`clear_keep_highlight` 调用 `hide()` 隐藏而非销毁 Widget，保留实例供 IPlugin 缓存复用。`_create_widget` / 缓存返回逻辑属于 `IPlugin.get_widget()` 的内部行为（在 `core/plugin/plugin_interface.py` 中）。
-
----
 
 ## 9. 相关文档
 

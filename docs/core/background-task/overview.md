@@ -445,7 +445,9 @@ task_id = manager.register_async_task(
 
 ### 9.0 生命周期管理：shutdown() 限时优雅关闭
 
-`main.py` 在 `application.exec()` 返回后通过 `ApplicationLifecycle` 协调关闭，不再把任务管理器当作唯一关闭入口。协调器先停止外部调用和新任务、请求插件任务取消并关闭 MCP，随后卸载插件，再调用 `BackgroundTaskManager.shutdown()`，最后清理 LLM、用量和 DataProvider。
+`main.py` 在 Qt `aboutToQuit` 时通过 `ApplicationLifecycle` 协调关闭，事件循环直接返回时也会执行同一清理入口。协调器先停止外部调用和新任务、请求插件任务取消并关闭 MCP，随后卸载插件，再调用 `BackgroundTaskManager.shutdown()`，最后清理 LLM、用量和 DataProvider。
+
+`core/task/plugin_shutdown.py` 的 `PluginTaskDrain` 负责插件任务。应用关闭时在生命周期工作线程统一发出取消请求，在同一等待预算内核对 Future 完成情况，未完成的数量写入回执。取消时先通知协作任务再保存状态。写盘或长期任务停止回调失败会记入关闭报告，同批其余任务继续清理。界面线程随后执行插件卸载回调。热重载仅请求停止，不在界面线程阻塞等待。两种场景都只摘除内存中的定时计划，保留持久化计划供重新注册和恢复。明确要求删除计划时仍使用原来的注销接口。
 
 任务管理器自身执行以下有界清理：
 

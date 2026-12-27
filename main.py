@@ -9,11 +9,13 @@ import ui.uikit_bootstrap  # noqa: F401
 # PySide 相关
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QIcon
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent
+from shiboken6 import isValid
 
 # ===================================================================
 # ui
 from ui.main_window import InstructionXMainWindow
+from ui.uikit_i18n import install_uikit_language
 from ui.uikit_theme import apply_uikit_theme
 
 from utils.gc_main_thread import MainThreadGcGuard
@@ -24,52 +26,71 @@ from utils.macos_dock_icon import set_macos_dock_icon
 # 应用生命周期（统一关闭外部服务、插件、任务和存储）
 from core.application_lifecycle import ApplicationLifecycle, LifecycleServices
 
-# ===================================================================
-# i18n（界面语言）
-from core.i18n import get_language_manager
 
-
-def main():
-    # RHI 图形 API 由 Qt 按平台自动选择；直接 Canvas 不经过 QQuickWindow，
-    # 顶层 Surface 在主窗口构造期、首次显示前完成匹配。
-    application = QApplication(sys.argv)
-
-    # 托盘模式前置条件：关闭「最后一个窗口关闭即退出」的隐式链路，
-    # 退出时机完全由代码显式控制（主窗口 closeEvent / 托盘菜单「退出」）
-    application.setQuitOnLastWindowClosed(False)
-    
-    # 设置应用名称
-    application.setApplicationName("InstructionX - CE")
-    application.setOrganizationName("KKPIP-Tech")
-    
-    # 设置 UIKit 全局主题（auto：自动检测系统主题）
-    apply_uikit_theme(application)
-
-    # 提前初始化语言管理器：加载当前语言配置与语言文件缓存，
-    # 确保主窗口构造期间全部 tr() 取词就绪（与主题初始化平级）
-    get_language_manager()
-
-    # 初始化日志管理器
+def _install_exception_hook() -> None:
+    """记录未捕获异常，并保留默认回溯，避免 pythonw 下静默失败。"""
     logger = LoggerManager()
     logger.info(get_name(), '程序启动')
 
     # 未捕获异常兜底：先写入日志再走默认行为（pythonw 下槽函数异常不再静默）
-    def _excepthook(exc_type, exc_value, exc_tb):
+    def _excepthook(exc_type, exc_value, exc_tb) -> None:
         try:
             stack = ''.join(traceback.format_exception(exc_type, exc_value, exc_tb))
             logger.critical(get_name(), f'未捕获异常:\n{stack}')
-        except Exception:
-            pass
-        sys.__excepthook__(exc_type, exc_value, exc_tb)
+        finally:
+            sys.__excepthook__(exc_type, exc_value, exc_tb)
 
     sys.excepthook = _excepthook
 
-    # 创建并显示主窗口
+
+def _run_event_loop(application: QApplication, window: InstructionXMainWindow) -> int:
+    """在 Qt 退出阶段收集运行中的服务，事件循环提前返回时也执行一次清理。"""
+    started = False
+
+    def close_ui() -> None:
+        """在主线程释放窗口，冲刷卸载回调排队的控件删除。"""
+        application.closeAllWindows()
+        if isValid(window):
+            window.deleteLater()
+        application.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def stop() -> None:
+        """在插件卸载前禁止重入退出，退出时才查找延迟创建的服务。"""
+        nonlocal started
+        if started:
+            return
+        started = True
+        if isValid(window):
+            window.prepare_shutdown()
+        report = ApplicationLifecycle(LifecycleServices.running(close_ui)).shutdown()
+        if not report.success:
+            LoggerManager().warning(get_name(), f"应用关闭未全部完成: {report}")
+
+    application.aboutToQuit.connect(stop)
+    try:
+        return application.exec()
+    finally:
+        stop()
+        application.aboutToQuit.disconnect(stop)
+
+
+def main() -> None:
+    """启动桌面应用，保证清理全部完成后才恢复自动循环 GC。"""
+    # Qt 按平台选择 RHI。托盘应用仅在显式退出时结束事件循环。
+    application = QApplication(sys.argv)
+    application.setQuitOnLastWindowClosed(False)
+    application.setApplicationName("InstructionX - CE")
+    application.setOrganizationName("KKPIP-Tech")
+
+    # 在构造主窗口和插件前读取偏好，使初次绘制就采用正确的语言和主题。
+    apply_uikit_theme(application)
+    install_uikit_language()
+    _install_exception_hook()
     main_window = InstructionXMainWindow()
     # 图标路径基于 main.py 所在目录推导，避免相对 CWD 失效
     main_window.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / "ui" / "logo.ico")))
     main_window.show()
-    
+
     # 强制立即处理事件，显示启动画面
     application.processEvents()
 
@@ -84,18 +105,12 @@ def main():
     gc_guard = MainThreadGcGuard(application)
     gc_guard.install()
 
-    # 运行应用
-    result = application.exec()
-    gc_guard.shutdown()
-
-    # 先停止外部服务和任务并冲刷存储，最后释放 UI，统一记录关闭结果
-    services = LifecycleServices(close_ui=application.closeAllWindows)
-    shutdown_report = ApplicationLifecycle(services).shutdown()
-    if not shutdown_report.success:
-        logger.warning(get_name(), f'应用关闭未全部完成: {shutdown_report}')
-
+    try:
+        result = _run_event_loop(application, main_window)
+    finally:
+        gc_guard.shutdown()
     sys.exit(result)
+
 
 if __name__ == "__main__":
     main()
-    

@@ -22,7 +22,9 @@ from core.observability.names import UI_CHART_INGEST_MS
 from InstructionX_UIKit import T, set_property
 from InstructionX_UIKit.charts import ChartWidget
 from InstructionX_UIKit.components import Button, ComboBox, DatePicker
+from InstructionX_UIKit.theme import ThemeManager
 
+from .appearance import surface_qss
 from .formatting import local_tz, to_local_time
 
 
@@ -76,11 +78,8 @@ class TrendPanel(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("usageSubPanel")
-        self.setStyleSheet(
-            f"#usageSubPanel {{ background-color: {T('color.bg.elevated')};"
-            f" border: 1px solid {T('color.border')};"
-            f" border-radius: {T('radius.md')}px; }}"
-        )
+        self._refresh_theme()
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 8)
@@ -105,6 +104,10 @@ class TrendPanel(QFrame):
         self._update_fixed_height()
 
     # ------------------------------------------------------------------ UI
+
+    def _refresh_theme(self) -> None:
+        """同步图表外层容器，图表自身由 UIKit 刷新，不重建系列。"""
+        self.setStyleSheet(surface_qss("#usageSubPanel"))
 
     def _build_header(self) -> QHBoxLayout:
         """面板标题行（文案由 ``_retranslate_ui`` 统一设置）"""
@@ -308,9 +311,8 @@ class TrendPanel(QFrame):
     def _push_series_data(self, series_data: List[List[object]]) -> bool:
         """结构未变时走流式数据入口：只换数据，不重建 option / 坐标系 / 渲染器
 
-        UIKit alpha-v1.0.4 的 ``set_stream_data`` 既不深拷贝 option 也不重建
-        渲染器，区间不变时静态层缓存持续命中；返回 False（系列序号越界、数据
-        不可用等）时由调用方回退全量渲染，避免图表停留在上一次数据。
+        ``set_stream_data`` 保留渲染器，轴与刻度不变时可复用静态层。
+        找不到系列或数据不可用时返回 False，由调用方回退到全量渲染。
 
         Args:
             series_data: 热力图数据 [[ISO 日期, 数值], ...]
@@ -328,11 +330,9 @@ class TrendPanel(QFrame):
     def _render_full(self, series_data: List[List[object]], start_d: date) -> None:
         """全量重建图表 option（首次渲染或指标 / 区间变化）并使层级缓存失效
 
-        失效缓存不可省略：alpha-v1.0.4 的静态层缓存键由尺寸、主题、轴解析
-        结果与坐标的 ``data_extent_version`` 构成，**不含日历 range**；日历图
-        没有 xAxis/yAxis，坐标每次重建后该版本号恒为 1，因此同尺寸切换区间会
-        命中上一次的静态位图，内建月份标签停留在旧区间。这里以一次静态层重绘
-        换取标签正确。
+        UIKit 1.0.5 会在全量设置时递增配置版本，使静态层重新绘制。
+        本面板保留旧版的显式缓存失效步骤，在调整渲染器显示名后一起刷新，
+        确保切换日期区间时月份标签和悬停提示采用同一份数据。
 
         Args:
             series_data: 热力图数据 [[ISO 日期, 数值], ...]

@@ -785,11 +785,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A[apply_uikit_theme] --> B[auto 时 detect_system_theme - 读 Windows 注册表]
-    B --> C[ThemeManager.apply - Fusion + QPalette + 全局字体]
-    C --> D[ThemeManager.set_mode - 切换 LIGHT/DARK 令牌]
+    A[apply_uikit_theme] --> B[auto 映射为 UIKit system，Qt 监听系统外观]
+    B --> C[ThemeManager.set_mode 选择偏好]
+    C --> D[首次 apply 加载 MiSans，按 effective_mode 选择亮暗令牌]
     D --> E[build_qss tokens - 令牌参数化生成全局 QSS]
-    E --> F[app.setStyleSheet - build_qss + 排除区兼容附录]
+    E --> F[宿主监听 theme_changed，追加一次兼容样式]
 ```
 
 ### 9.2 排除区兼容附录
@@ -1099,7 +1099,7 @@ class Service:
 
 | 文件 | 核心职责 |
 |------|---------|
-| `InstructionX_UIKit/` | UIKit 组件库（alpha-v1.0.4 同步副本：设计令牌 + ThemeManager + 59 组件/布局/动画/Canvas-RHI 图表引擎/蓝图/代码编辑器/完整 Iconoir，主项目不修改库内文件） |
+| `InstructionX_UIKit/` | UIKit 组件库（alpha-v1.0.5 同步副本，设计令牌 + ThemeManager + 197 个 QWidget 组件/布局/动画/Canvas-RHI 图表引擎/蓝图/代码编辑器/完整 Iconoir，主项目不修改库内文件） |
 | `uikit_bootstrap.py` | sys.path 引导（使 UIKit 以顶层包可导入） |
 | `uikit_theme.py` | 全局主题入口（apply_uikit_theme + 排除区兼容附录） |
 | `main_window.py` | InstructionXMainWindow 主窗口 |
