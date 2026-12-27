@@ -12,6 +12,17 @@
 
 **基类**: `QMainWindow` (PySide6)
 
+### 只展示插件页面
+
+先打开插件，再按 **F11** 和 **F12**。插件工作区会覆盖当前屏幕，窗口标题、菜单和技能面板都被隐藏。两个按键可以交换顺序，各再按一次即可恢复。插件自己的工具栏、页签和内边距由插件控制。
+
+| 快捷键 | 编辑菜单 | 按下后的效果 |
+|---|---|---|
+| F11 | 全屏 | 进入系统全屏，隐藏标题栏和菜单，移除窗口边距。再按一次恢复原来的普通窗口或最大化状态。 |
+| F12 | 显示技能面板 | 收起或恢复技能面板，当前插件保持打开。 |
+
+两个开关只作用于当前主窗口，不保存到下次启动。按住按键不会连续切换。主窗口进入全屏后仍能使用这两个快捷键。如果打开了对话框，先将焦点切回主窗口。
+
 ---
 
 ## 2. 窗口结构
@@ -356,11 +367,11 @@ sequenceDiagram
 - **拖拽缩放**: 按住鼠标左键拖拽边缘或角落时，实时计算并应用新的窗口几何尺寸
 - **最小尺寸限制**: 缩放时限制最小窗口尺寸（800x600），防止界面异常
 - **光标提示**: 鼠标悬停在边缘时自动变换光标形状，提示可缩放方向
-- **最大化限制**: 窗口最大化时禁用边缘缩放
+- 最大化或全屏时禁用边缘缩放，并取消进入该状态之前的边缘拖动。
 
 ```mermaid
 flowchart TD
-    Mouse[鼠标移动] --> Maximized{窗口已最大化?}
+    Mouse[鼠标移动] --> Maximized{窗口已最大化或全屏?}
     Maximized -->|是| Exit[退出边缘检测]
     Maximized -->|否| Detect{"在8px边缘范围内?"}
     Detect -->|是| Direction[判断缩放方向 - 8个方向之一]
@@ -537,16 +548,9 @@ def _on_github_plugin_installed(self, results):
 - **阴影实现（重要）**: Windows 外层阴影与系统圆角由 `ui/native_window_frame.py` 通过 DWM 提供；容器内仍保留**预渲染位图 + 9 宫格拉伸绘制**（`_render_shadow_pixmap()` 首次 `paintEvent` 时生成一次，`_draw_shadow_tiles()` 常数时间绘制），macOS 继续使用原透明宿主。**不使用 `QGraphicsDropShadowEffect`**，避免硬件加速视口的帧更新无法触发效果源缓存失效
 - **主题自适应**: 使用 UIKit 设计令牌 `T()` 获取当前主题颜色动态设置背景色和边框色
 
-```python
-def changeEvent(self, event):
-    """监听窗口状态变化，更新标题栏按钮和容器圆角"""
-    if event.type() == event.Type.WindowStateChange:
-        self._title_bar.set_maximized(self.isMaximized() or self.isFullScreen())
-        # 容器圆角样式统一由 _update_container_style 处理，避免重复代码；
-        # 阴影由 paintEvent 按窗口状态自动启停
-        self._update_container_style()
-    super().changeEvent(event)
-```
+`ui/window_display.py` 中的 `WindowDisplayActions` 把菜单动作同时注册到主窗口，使隐藏菜单后仍能接收快捷键。`menuBar()` 默认返回标题栏内的菜单，避免访问时额外创建占用高度的空菜单栏。
+
+进入全屏使用 `showFullScreen()`。主窗口根据 Qt 的实际状态变化同步勾选、标题栏和布局边距。每次进入全屏只记录一次原有边距和最大化状态，重复的窗口状态通知不会覆盖恢复值。退出全屏时保留 F12 的选择。
 
 ---
 
@@ -557,10 +561,10 @@ def changeEvent(self, event):
 | 窗口类型 | 全平台 FramelessWindowHint；Windows 使用非分层宿主 + DWM 外层装饰，macOS 保留 WA_TranslucentBackground |
 | 最小尺寸 | 800 x 600 |
 | 默认尺寸 | 1024 x 768 |
-| 容器边距 | 左右 8px，顶部 0px，底部 8px |
-| 标题栏高度 | 40px（固定） |
-| 容器圆角 | 8px（非最大化时） |
-| 内容布局间距 | 5px（SkillsPanel 与 WorkArea 之间） |
+| 容器边距 | 左右 8px，顶部 0px，底部 8px。全屏时四边均为 0 |
+| 标题栏高度 | 40px，全屏时隐藏 |
+| 容器圆角 | 普通窗口为 8px，最大化或全屏时为 0 |
+| 内容布局间距 | 技能面板与工作区之间为 5px，面板隐藏时为 0 |
 | 技能面板高度 | 宽松最小 125px、最大 135px；紧凑为切换按钮行高 + Header/Pill 垂直边距 |
 | 边缘检测范围 | 8px（用于拖拽缩放） |
 

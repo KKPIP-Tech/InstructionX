@@ -95,7 +95,7 @@ ui/tray/
 
 ### 2.3 恢复与退出
 
-- **恢复主窗口**（菜单项或双击）：`showNormal()` + `raise_()` + `activateWindow()`；
+- **恢复主窗口**时，全屏窗口通过 `showFullScreen()` 返回展示画面，其他窗口通过 `showNormal()` 恢复。随后调用 `raise_()` 和 `activateWindow()`，保留技能面板的显隐状态。
   恢复后托盘图标移除（下次最小化时再驻留）。
 - **退出**：托盘菜单「退出」置 `_force_quit` 后经 `_request_application_quit()`
   请求退出（幂等，含 DeferredDelete 冲刷），不再弹确认框；

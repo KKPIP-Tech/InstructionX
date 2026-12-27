@@ -554,6 +554,7 @@
     <text key="menu.edit.toggle_theme.current">Сменить тему ({label})</text>
     <text key="menu.edit.skills_mode.current">Область плагинов: {mode}</text>
     <text key="menu.edit.skills_mode.tooltip">Переключаться между свободным и компактным режимами (выбор сохраняется)</text>
+    <text key="menu.edit.full_screen">Во весь экран</text>
     <text key="menu.edit.show_skills_panel">Показывать панель плагинов</text>
     <text key="menu.edit.language">Язык</text>
     <text key="menu.edit.github_keys">Управление ключами GitHub…</text>

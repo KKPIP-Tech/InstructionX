@@ -567,6 +567,7 @@
     <text key="menu.edit.toggle_theme.current">Changer de thème ({label})</text>
     <text key="menu.edit.skills_mode.current">Zone de plugins : {mode}</text>
     <text key="menu.edit.skills_mode.tooltip">Basculer entre les modes étendu et compact (choix mémorisé au redémarrage)</text>
+    <text key="menu.edit.full_screen">Plein écran</text>
     <text key="menu.edit.show_skills_panel">Afficher le panneau des plugins</text>
     <text key="menu.edit.language">Langue</text>
     <text key="menu.edit.github_keys">Gestion des clés GitHub…</text>

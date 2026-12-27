@@ -10,7 +10,7 @@ from typing import List, Optional, Tuple
 # ===================================================================
 # PySide 相关
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget,
+    QMainWindow, QMenuBar, QWidget,
     QVBoxLayout,
     QDialog,
     QApplication, QGraphicsBlurEffect, QGraphicsScene
@@ -247,7 +247,7 @@ class InstructionXMainWindow(QMainWindow):
         self._container_layout.addWidget(self._title_bar)
 
         # 创建菜单栏并移到标题栏
-        self._display_actions = WindowDisplayActions(self)
+        self._display_actions = WindowDisplayActions(self, self._title_bar, self._container_layout)
         self._create_menus()
 
         # 创建主布局内容
@@ -407,6 +407,17 @@ class InstructionXMainWindow(QMainWindow):
 
     # ===============================================================
     # GUI 界面
+    def menuBar(self) -> QMenuBar:
+        """返回标题栏内的主菜单，显式设置了独立菜单时沿用 Qt 的选择。"""
+        # 菜单移入自绘标题栏后，QMainWindow 认为其菜单槽为空。再次调用
+        # 默认 getter 会创建第二条空菜单，即使隐藏标题栏也会挤占全屏高度。
+        title = getattr(self, "_title_bar", None)
+        if title is not None and self.menuWidget() is None:
+            embedded = title.findChild(QMenuBar, options=Qt.FindChildOption.FindDirectChildrenOnly)
+            if embedded is not None:
+                return embedded
+        return super().menuBar()
+
     def _create_menus(self) -> None:
         """创建并挂载编辑、AI、帮助菜单。"""
         menu_bar = self.menuBar()
@@ -876,10 +887,17 @@ class InstructionXMainWindow(QMainWindow):
         _draw_shadow_tiles(painter, self._shadow_pixmap, target, tile)
         painter.end()
 
-    def changeEvent(self, event):
-        """监听窗口状态变化，更新标题栏按钮和容器圆角"""
+    def changeEvent(self, event: QEvent) -> None:
+        """按实际窗口状态同步显示开关、标题栏和容器装饰。"""
         if event.type() == event.Type.WindowStateChange:
-            self._title_bar.set_maximized(self.isMaximized() or self.isFullScreen())
+            self._display_actions.sync_window_state(event.oldState())
+            fixed = self.isMaximized() or self.isFullScreen()
+            self._title_bar.set_maximized(fixed)
+            if fixed:
+                # 进入全屏时鼠标可能仍停在缩放边缘，不能沿用原来的拖动起点。
+                self._resize_dir = None
+                self._resize_start = None
+                self.unsetCursor()
             # 容器圆角样式统一由 _update_container_style 处理，避免重复代码；
             # 阴影由 paintEvent 按窗口状态自动启停
             self._update_container_style()
@@ -888,17 +906,8 @@ class InstructionXMainWindow(QMainWindow):
     # ===============================================================
     # 边缘 resize 功能
     def _get_resize_direction(self, pos: QMouseEvent) -> Optional[str]:
-        """
-        检测鼠标位置对应的 resize 方向
-
-        Args:
-            pos: 鼠标事件
-
-        Returns:
-            resize 方向字符串：'top', 'bottom', 'left', 'right',
-            'top-left', 'top-right', 'bottom-left', 'bottom-right' 或 None
-        """
-        if self.isMaximized():
+        """按鼠标事件 pos 返回边或角的方向。全屏、最大化或未命中时返回 None。"""
+        if self.isMaximized() or self.isFullScreen():
             return None
 
         margin = self._resize_margin
@@ -968,7 +977,7 @@ class InstructionXMainWindow(QMainWindow):
         """处理鼠标按下事件 - 开始 resize"""
         if event.button() == Qt.MouseButton.LeftButton:
             direction = self._get_resize_direction(event)
-            if direction and not self.isMaximized():
+            if direction:
                 self._resize_dir = direction
                 self._resize_start = {
                     'pos': event.globalPosition().toPoint(),
@@ -988,22 +997,17 @@ class InstructionXMainWindow(QMainWindow):
 
         super().mouseReleaseEvent(event)
 
-    def _do_resize(self, event: QMouseEvent):
-        """执行窗口 resize"""
-        if not self._resize_start:
+    def _do_resize(self, event: QMouseEvent) -> None:
+        """按鼠标位移调整普通窗口，忽略切换窗口状态后迟到的拖动事件。"""
+        if not self._resize_start or not self._resize_dir:
+            return
+        if self.isFullScreen() or self.isMaximized():
             return
 
-        start_pos = self._resize_start['pos']
         start_geo = self._resize_start['geometry']
-        current_pos = event.globalPosition().toPoint()
-
-        delta = current_pos - start_pos
+        delta = event.globalPosition().toPoint() - self._resize_start['pos']
         direction = self._resize_dir
-
-        new_x = start_geo.x()
-        new_y = start_geo.y()
-        new_width = start_geo.width()
-        new_height = start_geo.height()
+        new_x, new_y, new_width, new_height = start_geo.getRect()
 
         # 根据方向调整窗口几何
         if 'left' in direction:
@@ -1148,7 +1152,10 @@ class InstructionXMainWindow(QMainWindow):
 
     def _restore_from_tray(self) -> None:
         """从托盘恢复主窗口；托盘图标随恢复移除（下次最小化时再驻留）。"""
-        self.showNormal()
+        if self.isFullScreen():
+            self.showFullScreen()
+        else:
+            self.showNormal()
         self.raise_()
         self.activateWindow()
         self._tray_manager.hide()
