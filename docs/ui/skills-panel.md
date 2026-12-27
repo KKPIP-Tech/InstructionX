@@ -10,6 +10,8 @@
 
 **文件位置**: `ui/skills_panel/panel.py`
 
+按 **F12** 可临时收起整个技能面板，把空间留给当前插件。再次按键或勾选「编辑 → 显示技能面板」即可恢复。该操作只改变面板可见性，保留分组、已选插件以及已保存的显示模式。
+
 ---
 
 ## 2. 宽松模式结构
@@ -182,28 +184,23 @@ def load_skills_from_manager(self):
         self._clear_layout(self.official_layout)
         self._clear_layout(self.thirdparty_layout)
 
-        # 清除激活状态（重要：因为旧按钮已被删除）
+        # 保留激活插件的引用，以便在新按钮上恢复高亮
         self._active_button = None
 
-        # 按 scope 渲染：分组控件 + 未分组插件按钮
-        for scope, layout in (("official", self.official_layout),
-                              ("thirdparty", self.thirdparty_layout)):
-            for item in self.plugin_manager.get_sorted_plugins(scope):
-                if item[0] == "group":
-                    self._add_group_widget(layout, item[1], item[2])
-                else:
-                    skill_btn = self._create_skill_button(item[1])
-                    if skill_btn is not None:
-                        layout.addWidget(skill_btn)
+        self._populate_scope(_OFFICIAL_SCOPE, self.official_layout)
+        self._populate_scope(_THIRD_PARTY_SCOPE, self.thirdparty_layout)
 
         # 更新当前标签页的计数
         self._switch_tab(self.stacked_widget.currentIndex())
+        self._rendered_names = self._collect_plugin_names()
+        QTimer.singleShot(0, self, self._sync_compact_content_width)
+        self._schedule_navigation_refresh()
 
     except Exception as e:
         self._logger.error(get_name(), f'从插件管理器加载技能失败: {e}')
 ```
 
-> **说明**: 按 scope 遍历 `plugin_manager.get_sorted_plugins(scope)` 的返回项：`"group"` 项渲染为分组折叠控件（`_add_group_widget()` 创建 `PluginGroupWidget`），其余项渲染为未分组插件的技能按钮，两者按统一顺序混排；末尾调用 `_switch_tab()` 刷新计数标签。
+`_populate_scope()` 按 `get_sorted_plugins(scope)` 的顺序混排分组和未分组的插件按钮。两个分类渲染完毕后，面板按插件实例记录显示名，包含折叠分组中的插件。
 
 ### 5.4 添加技能
 
@@ -246,8 +243,14 @@ def _create_skill_button(self, plugin):
         self._logger.error(get_name(), f'获取插件信息失败: {e}')
         return None
 
-    # 创建技能按钮并绑定点击事件
+    # 在新按钮上恢复当前显示模式和激活状态
     skill_btn = SkillButton(icon, name, description, self)
+    if self._display_mode == SKILLS_PANEL_COMPACT:
+        skill_btn.set_compact(True, self._compact_row_height())
+    if plugin is self._active_plugin:
+        skill_btn.set_active(True)
+        self._active_button = skill_btn
+
     skill_btn.clicked.connect(lambda checked=False, btn=skill_btn, p=plugin: self._on_skill_clicked(btn, p))
     return skill_btn
 ```
@@ -255,6 +258,10 @@ def _create_skill_button(self, plugin):
 > **说明**: `add_skill_button()` 只负责调用工厂并加入布局；`_add_group_widget()` 创建 `PluginGroupWidget` 时，将 `_create_skill_button` 作为 `button_factory` 参数传入（签名为 `callable(plugin) -> Optional[QWidget]`，见 `ui/skills_panel/plugin_group_widget.py`），组内插件按钮由该工厂创建。
 
 ### 5.5 刷新技能
+
+框架或插件的语言变化时，主窗口调用 `SkillsPanel.retranslate_ui()` 比对显示名快照。快照相同就复用现有按钮。快照变化时，面板重建两个分类下的按钮和分组，恢复已展开的分组及当前插件的高亮。插件实例和工作区页面保持不变。插件如何提供本地化名称，见[国际化说明](../core/i18n/overview.md)第 7.5.2 节。
+
+需要重新加载插件时才调用 `refresh_skills()`。它会先让插件管理器重载插件，再根据新的插件列表重建面板。
 
 ```python
 def refresh_skills(self):
@@ -272,6 +279,7 @@ def clear_active_state(self):
     公共方法：清除所有按钮的激活状态
     用于当工作区被清空时，取消所有按钮的高亮
     """
+    self._active_plugin = None
     self._clear_all_active_states()
 
 def _clear_all_active_states(self):

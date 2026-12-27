@@ -41,6 +41,7 @@ from ui.dialog.llm_settings import LLMSettingsDialog
 from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
+from ui.window_display import WindowDisplayActions
 from ui.usage_panel import UsagePanel
 from ui.tray import TrayIconManager
 from ui.dialog.close_confirm_dialog import CloseChoice, CloseConfirmDialog
@@ -246,6 +247,7 @@ class InstructionXMainWindow(QMainWindow):
         self._container_layout.addWidget(self._title_bar)
 
         # 创建菜单栏并移到标题栏
+        self._display_actions = WindowDisplayActions(self)
         self._create_menus()
 
         # 创建主布局内容
@@ -435,6 +437,7 @@ class InstructionXMainWindow(QMainWindow):
         self._action_language.triggered.connect(self._open_language_dialog)
         self._menu_edit.addAction(self._action_language)
         self._add_github_actions()
+        self._display_actions.add_to_menu(self._menu_edit)
 
     def _add_github_actions(self) -> None:
         """添加编辑菜单中的 GitHub Key 与安装动作。"""
@@ -484,6 +487,7 @@ class InstructionXMainWindow(QMainWindow):
         self._action_license.setText(tr("main_window", "menu.help.licenses"))
         self._update_theme_action_text()
         self._update_skills_mode_action()
+        self._display_actions.retranslate_ui()
 
 
     def _create_main_layout(self) -> None:
@@ -512,6 +516,7 @@ class InstructionXMainWindow(QMainWindow):
         self.skills_panel.set_plugin_manager(self.plugin_manager)
         self.skills_panel.load_skills_from_manager()
         content_layout.addWidget(self.skills_panel)
+        self._display_actions.skills_visible.toggled.connect(self.skills_panel.setVisible)
 
         # 创建工作区（可伸缩）
         self.work_area = WorkArea(self._container)

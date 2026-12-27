@@ -505,15 +505,14 @@ class SkillsPanel(QWidget):
         self._clear_all_active_states()
 
     def retranslate_ui(self):
-        """语言变化后按新语言重建技能按钮（插件名未变则完全不动面板）
+        """切换语言后按需更新技能按钮。
 
-        插件显示名来自 ``plugin.plugin_name``：本地化取词的插件（如 RoboSpine）
-        名字会随语言变化，而多数插件用的是固定品牌名（如 ``"Blueprint\\nOpenCV"``），
-        此时重建只会得到同样的文案。故先比对显示名快照，**只有确实变化才重建**
-        ——否则会白白重置用户的分组展开状态与滚动位置。
+        插件通过 ``plugin.plugin_name`` 提供固定名称或本地化名称。
+        如果所有插件的显示名快照都与上次渲染时相同，就复用现有按钮，
+        避免重置分组展开状态和滚动位置。
 
-        重建只涉及按钮（``load_skills_from_manager``），不重载插件、不触碰插件
-        实例与工作区内容；展开状态与激活高亮在重建后恢复。
+        快照发生变化时，重建两个分类下的按钮和分组，恢复分组展开状态及
+        当前插件的高亮。此过程保留插件实例和工作区内容。
         """
         if self.plugin_manager is None:
             return
