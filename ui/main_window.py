@@ -12,7 +12,7 @@ from typing import List, Optional, Tuple
 from PySide6.QtWidgets import (
     QMainWindow, QWidget,
     QVBoxLayout,
-    QDialog, QLabel,
+    QDialog,
     QApplication, QGraphicsBlurEffect, QGraphicsScene
 )
 from PySide6.QtGui import (
@@ -38,6 +38,7 @@ from ui.dialog.github_plugin_install_dialog import GitHubPluginInstallDialog
 from ui.dialog.github_key_manager_dialog import GitHubKeyManagerDialog
 from ui.dialog.language_dialog import LanguageDialog
 from ui.dialog.llm_settings import LLMSettingsDialog
+from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
 from ui.usage_panel import UsagePanel
@@ -57,6 +58,7 @@ from core.plugin.plugin_startup import (
 from core.github import get_github_key_manager
 from core.data.data_provider import DataProvider, DataNamespace
 from core.interfaces import IPlugin, TaskStatus
+from core.observability.sanitize import sanitize_text
 from core.interfaces.health import HealthSnapshot, sanitize_health_message
 from core.plugin.service_health import PluginServiceHealth
 from core.task.background_task import BackgroundTaskManager
@@ -515,41 +517,32 @@ class InstructionXMainWindow(QMainWindow):
         # 连接技能点击信号
         self.skills_panel.skill_clicked.connect(self._on_skill_clicked)
 
-    def _on_skill_clicked(self, plugin):
-        """
-        处理技能按钮点击事件
-
-        清除工作区并显示被点击插件的用户界面。
-        注意：不清除按钮的高亮状态，以指示当前激活的插件。
-
-        Args:
-            plugin: 被点击的插件实例
-        """
-        # 记录当前激活插件（托盘「正在运行的插件」子菜单标记用）
-        self._active_plugin = plugin
-
-        # 清空工作区（不清除按钮高亮）
-        self.work_area.clear_keep_highlight()
-
-        # 获取插件的 widget 并显示在工作区
-        plugin_widget = plugin.get_widget(parent=self.work_area.get_widget())
-        if plugin_widget:
-            self.work_area.add_widget(plugin_widget)
-        else:
-            # 如果插件 widget 创建失败，显示错误信息，并附带“重试”链接
-            # （保持向工作区添加 QLabel 的接口约定，重试通过链接触发）
-            error_label = QLabel(
-                tr("main_window", "work_area.load_error", name=plugin.plugin_name)
-            )
-            error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            error_label.setProperty("error", "true")
-            error_label.style().unpolish(error_label)
-            error_label.style().polish(error_label)
-            error_label.setToolTip(tr("main_window", "work_area.load_error.tooltip"))
-            error_label.linkActivated.connect(
-                lambda _link, p=plugin: self._on_skill_clicked(p)
-            )
-            self.work_area.add_widget(error_label)
+    def _on_skill_clicked(self, plugin: IPlugin) -> None:
+        """仅最后一次点击可以挂载页面，失败时允许用户从工作区重试。"""
+        if self._quit_requested:
+            return
+        self._active_plugin = None
+        area = self.work_area
+        area.clear_keep_highlight()
+        request = area.revision
+        try:
+            root = plugin.get_widget(parent=area.get_widget())
+            if request != area.revision or self._quit_requested:
+                area.discard_stale(plugin, root)
+                return
+            if root is None:
+                raise ValueError("插件未返回界面控件")
+            area.remember_root(plugin, root)
+            area.add_widget(root)
+            if request == area.revision:
+                self._active_plugin = plugin
+        except Exception as exc:
+            plugin_id = getattr(plugin, "plugin_id", None) or type(plugin).__name__
+            self._logger.error(get_name(), f"插件 {plugin_id} 界面加载失败: {sanitize_text(exc)}")
+            if request != area.revision or self._quit_requested:
+                return
+            error = PluginLoadError(str(plugin.plugin_name), lambda: self._on_skill_clicked(plugin))
+            area.add_widget(error)
 
     def _open_plugin_management_dialog(self):
         """打开插件管理对话框（安装/升级/降级/卸载/分组/排序）"""
@@ -578,9 +571,9 @@ class InstructionXMainWindow(QMainWindow):
 
     def _on_plugins_changed(self):
         """插件集合或分组排序变化后的统一刷新"""
+        self._active_plugin = None
+        self.work_area.clear(retain=self.plugin_manager.get_all_plugins())
         self.skills_panel.load_skills_from_manager()
-        # 清空工作区，避免残留已卸载插件的 Widget
-        self.work_area.clear()
 
     def _open_update_dialog(self):
         """手动打开检查更新对话框；除此入口外不创建检查任务。"""
@@ -614,8 +607,7 @@ class InstructionXMainWindow(QMainWindow):
         """GitHub 插件安装完成后的回调：重新加载插件并刷新技能面板"""
         # 重新扫描插件目录加载新插件（此前只刷新面板导致新插件不可见）
         self.plugin_manager.reload_plugins()
-        self.skills_panel.load_skills_from_manager()
-        self.work_area.clear()
+        self._on_plugins_changed()
         # 注意：安装结果提示由 GitHubPluginInstallDialog 统一弹出，
         # 此处不再重复弹窗（避免安装成功时出现双弹窗）。
 

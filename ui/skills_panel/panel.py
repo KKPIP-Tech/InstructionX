@@ -496,6 +496,7 @@ class SkillsPanel(QWidget):
         公共方法：清除所有按钮的激活状态
         用于当工作区被清空时，取消所有按钮的高亮
         """
+        self._active_plugin = None
         self._clear_all_active_states()
 
     def retranslate_ui(self):
