@@ -28,6 +28,7 @@ from core.interfaces.health import (
     sanitize_health_message,
 )
 from .service_health import PluginServiceHealth
+from .resource_cleanup import PluginCleanup
 from core.data import DataProvider
 from core.task import BackgroundTaskManager
 from .config_manager import PluginConfigManager
@@ -129,6 +130,9 @@ class PluginManager:
         self._thirdparty_plugins: List[IPlugin] = []
         self._plugin_registry: Dict[str, IPlugin] = {}  # plugin_id -> plugin
         self._plugin_name_to_id: Dict[str, str] = {}    # plugin_name -> plugin_id
+
+        # 回执只在当前注册代次内有效，避免卸载回调重入和热重载重复释放。
+        self._release_reports: dict[str, ResourceReleaseReport] = {}
 
         # API 注册表：存储插件暴露的方法
         self._api_registry: Dict[str, PluginAPI] = {}
@@ -282,32 +286,22 @@ class PluginManager:
         plugin = self.get_plugin_by_id(plugin_id)
         if plugin is None:
             return ResourceReleaseReport(plugin_id, False, errors=["插件不存在"])
-        errors = []
-        cancelled = self._cancel_tasks_for_plugin(plugin, errors)
-        self._remove_plugin_subscriptions(plugin_id, errors)
-        try:
-            self._unload_plugin_instance(plugin)
-        except Exception as exc:
-            errors.append(f"生命周期清理失败: {exc}")
-        return ResourceReleaseReport(plugin_id, not errors, cancelled, errors)
-
-    def _cancel_tasks_for_plugin(self, plugin, errors: List[str]) -> int:
-        """取消单插件任务，返回已处理数量并记录未结束任务。"""
-        manager = getattr(getattr(plugin, "_services", None), "task_manager", None)
-        if manager is None:
-            return 0
-        result = manager.cancel_tasks_by_plugin(plugin.plugin_id)
-        unfinished = result.get("unfinished", 0)
-        if unfinished:
-            errors.append(f"{unfinished} 个任务未确认停止")
-        return sum(result.values())
-
-    def _remove_plugin_subscriptions(self, plugin_id: str, errors: List[str]) -> None:
-        """移除插件作为发布者与订阅者的全部数据订阅。"""
-        try:
-            DataProvider()._remove_subscriptions_for_plugin(plugin_id)
-        except Exception as exc:
-            errors.append(f"订阅清理失败: {exc}")
+        if plugin_id in self._release_reports:
+            return self._release_reports[plugin_id]
+        self._release_reports[plugin_id] = ResourceReleaseReport(
+            plugin_id, False, errors=["插件回收中"]
+        )
+        cleanup = PluginCleanup()
+        cleanup.run("任务取消", lambda: cleanup.cancel_tasks(plugin))
+        if DataProvider._instance is not None:
+            cleanup.run("订阅清理", lambda: DataProvider()._remove_subscriptions_for_plugin(plugin_id))
+        self._unload_plugin_instance(plugin, cleanup)
+        report = ResourceReleaseReport(plugin_id, not cleanup.errors, cleanup.cancelled, cleanup.errors)
+        if self.get_plugin_by_id(plugin_id) is plugin:
+            self._release_reports[plugin_id] = report
+        if cleanup.errors:
+            self._logger.warning(get_name(), f"插件 {plugin_id} 回收未完成: {cleanup.errors}")
+        return report
 
     def shutdown_plugins(self) -> List[ResourceReleaseReport]:
         """卸载全部插件并清空运行时注册表，返回逐插件回收报告。"""
@@ -320,6 +314,7 @@ class PluginManager:
         self._plugin_registry.clear()
         self._plugin_name_to_id.clear()
         self._api_registry.clear()
+        self._release_reports.clear()
         return reports
 
     def load_official_plugins(self) -> List[IPlugin]:
@@ -447,6 +442,7 @@ class PluginManager:
                 f'{previous_id} overwritten by {plugin_id}',
             )
         plugin_instance._plugin_name = plugin_name
+        self._release_reports.pop(plugin_id, None)
         self._plugin_registry[plugin_id] = plugin_instance
         self._plugin_name_to_id[plugin_name] = plugin_id
 
@@ -505,55 +501,21 @@ class PluginManager:
 
     def reload_plugins(self):
         """重新加载所有插件（先完整卸载旧实例，再重新扫描目录）"""
-        for plugin in list(self._plugin_registry.values()):
-            self._unload_plugin_instance(plugin)
-        self._official_plugins.clear()
-        self._thirdparty_plugins.clear()
-        self._plugin_registry.clear()
-        self._plugin_name_to_id.clear()
-        self._api_registry.clear()
+        self.shutdown_plugins()
         self.load_plugins()
 
-    def _unload_plugin_instance(self, plugin: IPlugin) -> None:
-        """卸载单个插件实例的运行时状态
-
-        依次执行：生命周期回调 → API/MCP 注销 → 语言包注销 → 缓存 Widget 销毁 → sys.modules 清理。
-        各步骤独立容错，单步失败不阻断后续清理。
-
-        Args:
-            plugin: 待卸载的插件实例
-        """
+    def _unload_plugin_instance(self, plugin: IPlugin, cleanup: PluginCleanup) -> None:
+        """在主线程依次回收旧实例各项资源，独立记录每一步的失败。"""
         plugin_id = plugin.plugin_id
-        # 1. 生命周期回调，让插件自行释放资源（订阅、定时器等）
-        try:
-            plugin.on_plugin_unloaded()
-        except Exception as e:
-            self._logger.warning(get_name(), f'插件 {plugin_id} on_plugin_unloaded 执行失败: {e}')
-        # 2. 注销跨插件 API 并同步移除 MCP 工具
+        cleanup.run("卸载回调", lambda: plugin.on_plugin_unloaded())
         if plugin_id:
-            self.unregister_plugin_api(plugin_id)
-            self._service_health.clear(plugin_id)
-            # 注销插件语言包（清理注册项与语言目录缓存）
-            get_language_manager().unregister_plugin_texts(plugin_id)
-        # 3. 销毁缓存的 Widget（必须在 GUI 线程调用，失败仅记录）
-        self._destroy_cached_widget(plugin)
-        # 4. 清理 sys.modules 中的插件模块，保证重载时拿到新代码
-        plugin_dir = getattr(plugin, '_plugin_dir', None)
+            cleanup.run("注销 API", lambda: self.unregister_plugin_api(plugin_id))
+            cleanup.run("清理健康状态", lambda: self._service_health.clear(plugin_id))
+            cleanup.run("注销语言", lambda: get_language_manager().unregister_plugin_texts(plugin_id))
+        cleanup.run("清理界面", lambda: cleanup.release_widget(plugin))
+        plugin_dir = getattr(plugin, "_plugin_dir", None)
         if plugin_dir is not None:
-            self._remove_plugin_sys_modules(plugin_dir.name)
-
-    def _destroy_cached_widget(self, plugin: IPlugin) -> None:
-        """销毁插件缓存的 Widget 并清空缓存引用"""
-        widget = getattr(plugin, '_cached_widget', None)
-        if widget is None:
-            return
-        try:
-            widget.hide()
-            widget.deleteLater()
-        except Exception as e:
-            self._logger.warning(get_name(), f'销毁插件缓存 Widget 失败: {e}')
-        plugin._cached_widget = None
-        plugin._cached_parent = None
+            cleanup.run("移除插件模块", lambda: self._remove_plugin_sys_modules(plugin_dir.name))
 
     def _remove_plugin_sys_modules(self, dir_name: str) -> None:
         """从 sys.modules 移除插件相关模块
@@ -658,6 +620,7 @@ class PluginManager:
                     self._official_plugins.remove(old_plugin)
                 if old_plugin in self._thirdparty_plugins:
                     self._thirdparty_plugins.remove(old_plugin)
+        self._release_reports.pop(plugin_id, None)
         self._plugin_registry[plugin_id] = plugin
         self._plugin_name_to_id[plugin.plugin_name] = plugin_id
         if is_official:
@@ -675,6 +638,7 @@ class PluginManager:
         plugin_id = self._plugin_name_to_id.get(plugin_name)
         if not plugin_id:
             return
+        self._release_reports.pop(plugin_id, None)
         plugin = self._plugin_registry.pop(plugin_id, None)
         self._plugin_name_to_id.pop(plugin_name, None)
         if plugin:
@@ -709,7 +673,7 @@ class PluginManager:
         self._logger.info(get_name(), f'开始卸载插件: {plugin_name} ({plugin_id})')
 
         # 1. 运行时卸载（生命周期回调、API/MCP、Widget、sys.modules）
-        self._unload_plugin_instance(plugin)
+        warnings.extend(self.release_plugin_resources(plugin_id).errors)
 
         # 2. 从注册表与列表移除
         self._detach_plugin(plugin)
@@ -773,14 +737,14 @@ class PluginManager:
             get_name(), f'移动插件 {plugin_name} ({plugin_id}): {source_dir} → {target_dir}')
 
         # 1. 运行时卸载并从内存表移除（与卸载流程一致，避免残留指向旧目录的实例）
-        self._unload_plugin_instance(plugin)
+        warnings = self.release_plugin_resources(plugin_id).errors
         self._detach_plugin(plugin)
 
         # 2. 移动插件目录；失败时重新扫描目录，尽量恢复到可用状态
         error = self._move_plugin_directory(Path(source_dir), target_dir)
         if error:
             self.reload_plugins()
-            return {"success": False, "message": error, "warnings": []}
+            return {"success": False, "message": error, "warnings": warnings}
 
         # 3. 注册表分类与分组/排序记录跟随移动
         self.registry.set_scope(plugin_id, target_scope)
@@ -789,7 +753,7 @@ class PluginManager:
         self._logger.info(get_name(), f'插件 {plugin_name} 已移至{_SCOPE_LABELS[target_scope]}')
         return {"success": True,
                 "message": f"插件 {plugin_name} 已移至{_SCOPE_LABELS[target_scope]}",
-                "warnings": []}
+                "warnings": warnings}
 
     def _check_move(self, source_dir: Optional[Path], target_scope: str) -> str:
         """移动前置校验；返回空串表示可移动，否则返回中文失败原因"""
@@ -814,6 +778,7 @@ class PluginManager:
 
     def _detach_plugin(self, plugin: IPlugin) -> None:
         """把插件实例从运行时表移除（卸载与移动共用）"""
+        self._release_reports.pop(plugin.plugin_id, None)
         self._plugin_registry.pop(plugin.plugin_id, None)
         self._plugin_name_to_id.pop(plugin.plugin_name, None)
         if plugin in self._official_plugins:
