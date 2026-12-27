@@ -1,6 +1,7 @@
 """管理工作区布局和插件根控件的生命周期。"""
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from weakref import WeakKeyDictionary
 
 from PySide6.QtCore import QObject, Qt, Slot
@@ -11,6 +12,14 @@ from core.i18n import get_language_manager, tr
 from core.interfaces import IPlugin
 from ui.uikit_i18n import bind_plugin_language
 from .load_error import PluginLoadError
+
+
+@dataclass(frozen=True)
+class MountRequest:
+    """切页前的工作区快照，区分当前请求创建的控件和原有缓存。"""
+
+    revision: int
+    existing: frozenset[QWidget]
 
 
 class WorkArea(QObject):
@@ -54,12 +63,39 @@ class WorkArea(QObject):
     def clear_keep_highlight(self) -> None:
         """切走时隐藏插件页面，立即废弃错误提示和排队中的旧挂载请求。"""
         self.revision += 1
-        while self.work_layout.count():
+        revision = self.revision
+        # 隐藏旧页会同步执行插件的 hideEvent。若它切换了页面，新布局归新请求所有。
+        while self.revision == revision and self.work_layout.count():
             widget = self.work_layout.takeAt(0).widget()
             if isinstance(widget, PluginLoadError):
                 widget.retire()
             elif widget is not None:
                 widget.hide()
+
+    def plan_mount(self) -> MountRequest:
+        """在隐藏旧页前取得下一次清空的请求序号，确保能检测到 hideEvent 重入。"""
+        return MountRequest(self.revision + 1, frozenset(self._direct_pages()))
+
+    def is_current(self, request: MountRequest) -> bool:
+        """仅本轮清空后且未发生其他切页时，允许请求继续挂载。"""
+        return request.revision == self.revision
+
+    def _direct_pages(self) -> set[QWidget]:
+        """只枚举工作区直属的普通控件，排除插件另开的对话框和工具窗口。"""
+        return {
+            child for child in self.work_area.children()
+            if isinstance(child, QWidget) and isValid(child) and not child.isWindow()
+        }
+
+    def discard_failed(self, request: MountRequest) -> None:
+        """仅回收当前失败请求遗留且未被接管的直属页面，保留历史缓存和其他请求。"""
+        if not self.is_current(request):
+            return
+        for widget in self._direct_pages() - request.existing:
+            if not self.is_current(request):
+                return
+            if widget not in self._roots:
+                self._release(widget)
 
     def _release(self, widget: QWidget) -> None:
         """已被插件移交给其他窗口的控件不再由此工作区销毁。"""
@@ -72,6 +108,8 @@ class WorkArea(QObject):
         """跟踪实际交付的根，默认无缓存接口返回新实例后才能淘汰上一页。"""
         if not isinstance(widget, QWidget) or not isValid(widget):
             raise ValueError("插件返回的界面控件无效")
+        if widget is self.work_area or widget.isAncestorOf(self.work_area):
+            raise ValueError("插件不能将工作区或其父级作为插件页面返回")
         owner = id(plugin)
         if getattr(type(plugin), "get_widget", None) is IPlugin.get_widget:
             for old, previous_owner in list(self._roots.items()):

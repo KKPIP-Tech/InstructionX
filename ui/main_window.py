@@ -525,23 +525,28 @@ class InstructionXMainWindow(QMainWindow):
             return
         self._active_plugin = None
         area = self.work_area
+        request = area.plan_mount()
         area.clear_keep_highlight()
-        request = area.revision
+        if not area.is_current(request) or self._quit_requested:
+            return
         try:
             root = plugin.get_widget(parent=area.get_widget())
-            if request != area.revision or self._quit_requested:
+            if not area.is_current(request) or self._quit_requested:
                 area.discard_stale(plugin, root)
                 return
             if root is None:
                 raise ValueError("插件未返回界面控件")
             area.remember_root(plugin, root)
+            if not area.is_current(request) or self._quit_requested:
+                return
             area.add_widget(root)
-            if request == area.revision:
+            if area.is_current(request):
                 self._active_plugin = plugin
         except Exception as exc:
             plugin_id = getattr(plugin, "plugin_id", None) or type(plugin).__name__
             self._logger.error(get_name(), f"插件 {plugin_id} 界面加载失败: {sanitize_text(exc)}")
-            if request != area.revision or self._quit_requested:
+            area.discard_failed(request)
+            if not area.is_current(request) or self._quit_requested:
                 return
             error = PluginLoadError(str(plugin.plugin_name), lambda: self._on_skill_clicked(plugin))
             area.add_widget(error)
