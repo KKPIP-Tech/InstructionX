@@ -10,3 +10,8 @@ setup_text/*.txt    text eol=lf
 # 随源码包分发的原生 Setup 不做行尾转换；校验清单必须保持 sha256sum 可读的 LF
 tools/setup/instructionx-setup-* binary
 tools/setup/SHA256SUMS text eol=lf
+
+# UIKit 上游快照按 Git 原文校验，Qt 字体资源和着色器不可转换行尾。
+ui/InstructionX_UIKit/** text=auto eol=lf
+ui/InstructionX_UIKit/**/*.rcc binary
+ui/InstructionX_UIKit/**/*.qsb binary
