@@ -18,6 +18,7 @@ from core.interfaces.i_task_manager import ITaskManager
 from core.observability.events import FrameworkEventType, get_framework_event_journal
 from core.observability.metrics import get_metrics_registry
 from core.observability.names import TASK_RESTARTS
+from core.observability.sanitize import sanitize_text
 from .cancellation import (
     CancellationResult,
     CancellationToken,
@@ -1261,10 +1262,11 @@ class BackgroundTaskManager(ITaskManager):
                 return CancellationResult(task_id, False, None, "任务不存在或已结束")
             future = self._futures.get(task_id)
             task.mark_cancelling()
-            self._storage.save_task(task)
+            # 先通知运行中的协作任务。存储失败仍然上报，不能让任务错过停止信号。
             token = self._cancellation_tokens.get(task_id)
             if token is not None:
                 token.cancel()
+            self._storage.save_task(task)
             cancelled_before_start = future.cancel() if future is not None else False
             if cancelled_before_start:
                 self._finish_queued_cancellation(task)
@@ -1410,14 +1412,17 @@ class BackgroundTaskManager(ITaskManager):
             timer.cancel()
         return True
 
-    def _stop_long_tasks(self, tasks, deadline: float) -> None:
-        """按全局截止期等待长期任务，超时不随任务数量线性增长。"""
+    def _stop_long_tasks(self, tasks: List[LongRunningTask], deadline: float) -> list[str]:
+        """在单调时钟截止期内等待长期任务，将停止回调错误交给插件回收方。"""
+        errors = []
         for task in tasks:
             if task.stop_callback:
                 try:
                     task.stop_callback()
                 except Exception as exc:
-                    self._logger.error(get_name(), f"长期任务停止回调失败 {task.task_id}: {exc}")
+                    error = f"长期任务停止回调失败 {task.task_id}: {sanitize_text(exc)}"
+                    errors.append(error)
+                    self._logger.error(get_name(), error)
         futures = [self._futures[task.task_id] for task in tasks if task.task_id in self._futures]
         unfinished = 0
         for future in futures:
@@ -1431,6 +1436,7 @@ class BackgroundTaskManager(ITaskManager):
             self._logger.warning(get_name(), f"{unfinished} 个长期任务未在全局截止期内停止")
         for task in tasks:
             self._mark_long_task_stopped(task)
+        return errors
 
     def _mark_long_task_stopped(self, task: LongRunningTask) -> None:
         """持久化长期任务正常停止状态，失败仅记录不中断其余清理。"""

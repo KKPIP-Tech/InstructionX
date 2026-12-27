@@ -3,6 +3,7 @@
 import time
 from concurrent.futures import Future, wait
 
+from core.observability.sanitize import sanitize_text
 from core.task.background_task import BackgroundTaskManager
 from core.task.task_model import BackgroundTask, LongRunningTask, TaskStatus
 
@@ -54,25 +55,39 @@ class PluginTaskDrain:
                 self._scheduled.append(future)
                 self._futures.add(future)
 
-    def stop(self, timeout: float = 0.0) -> dict[str, int]:
-        """请求本批任务停止，返回已取消、已摘除及未确认数量。timeout 单位为秒。"""
-        deadline = time.monotonic() + timeout
-        self._detach()
+    def _request_stops(self, deadline: float) -> list[str]:
+        """单个任务取消失败不能阻止同批其余任务收到停止请求。"""
+        errors = []
         for future in self._scheduled:
             future.cancel()
         for task in self._short:
-            self._manager.request_task_cancellation(task.task_id)
-        self._manager._stop_long_tasks(self._long, deadline)
+            try:
+                self._manager.request_task_cancellation(task.task_id)
+            except Exception as exc:
+                errors.append(f"任务取消失败 {task.task_id}: {sanitize_text(exc)}")
+        errors.extend(self._manager._stop_long_tasks(self._long, deadline))
         with self._manager._task_lock:
             for task in self._long:
                 self._manager._futures.pop(task.task_id, None)
+        return errors
+
+    def stop(self, timeout: float = 0.0) -> dict[str, int]:
+        """按秒限时等待，返回各类数量。取消出错时完成其余清理后抛出 RuntimeError。"""
+        deadline = time.monotonic() + timeout
+        self._detach()
+        errors = self._request_stops(deadline)
         # Future 完成包括执行回调。取消令牌置位只表示收到请求，不能视为已退出。
         pending = [future for future in self._futures if not future.done()]
         if pending and timeout > 0:
             wait(pending, timeout=max(0.0, deadline - time.monotonic()))
+        unfinished = sum(not future.done() for future in pending)
+        if errors:
+            if unfinished:
+                errors.append(f"{unfinished} 个任务未确认停止")
+            raise RuntimeError("；".join(errors))
         return {
             "cancelled": sum(task.status is TaskStatus.CANCELLED for task in self._short),
             "scheduled": self._schedule_count,
             "long": len(self._long),
-            "unfinished": sum(not future.done() for future in pending),
+            "unfinished": unfinished,
         }
