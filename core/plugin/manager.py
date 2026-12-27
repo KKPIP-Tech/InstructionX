@@ -642,18 +642,9 @@ class PluginManager:
     # ==================== 插件卸载 ====================
 
     def uninstall_plugin(self, plugin_id: str, remove_data: bool = False) -> Dict[str, Any]:
-        """完整卸载指定插件
+        """卸载 UUID 为 plugin_id 的插件，remove_data 为真时清除对应插件数据。
 
-        流程：运行时卸载 → 注册表移除 → 删除插件目录 → 清理 UUID 文件 →
-        清理排序/分组/版本注册表 → 可选删除插件数据。
-        各步骤独立容错，尽可能多的清理项会被执行。
-
-        Args:
-            plugin_id: 插件 UUID
-            remove_data: 为 True 时同时删除 DataProvider 中的插件数据
-
-        Returns:
-            {"success": bool, "message": str, "warnings": List[str]}
+        返回 success、message 和 warnings。运行时回收失败仍继续清理目录和注册记录。
         """
         plugin = self._plugin_registry.get(plugin_id)
         if plugin is None:
@@ -661,58 +652,45 @@ class PluginManager:
 
         plugin_name = plugin.plugin_name
         plugin_dir = getattr(plugin, '_plugin_dir', None)
-        warnings: List[str] = []
         self._logger.info(get_name(), f'开始卸载插件: {plugin_name} ({plugin_id})')
-
-        # 1. 运行时卸载（生命周期回调、API/MCP、Widget、sys.modules）
-        warnings.extend(self.release_plugin_resources(plugin_id).errors)
-
-        # 2. 从注册表与列表移除
-        self._detach_plugin(plugin)
-
-        # 3. 删除插件目录
-        if plugin_dir is not None and plugin_dir.exists():
-            try:
-                shutil.rmtree(plugin_dir)
-            except OSError as e:
-                warnings.append(f"删除插件目录失败: {e}")
-                self._logger.error(get_name(), f'删除插件目录失败 {plugin_dir}: {e}')
-
-        # 4. 清理 UUID 持久化文件
+        warnings = self._release_and_detach(plugin)
         if plugin_dir is not None:
-            PluginIdentity(plugin_dir).delete()
+            self._remove_plugin_files(plugin_dir, warnings)
 
-        # 5. 清理排序、分组与版本注册表
+        # 仅完整卸载才删除排序、分组与版本注册信息。
         self._remove_from_order_config(plugin_id)
         self.group_store.remove_plugin(plugin_id)
         self.registry.remove(plugin_id)
         # 清除插件语言覆盖持久化（None 表示恢复跟随框架）
         get_language_manager().set_plugin_language(plugin_id, None)
 
-        # 6. 可选删除插件持久化数据
         if remove_data:
             self._remove_plugin_data(plugin_id, warnings)
 
         self._logger.info(get_name(), f'插件卸载完成: {plugin_name} ({plugin_id})')
         return {"success": True, "message": f"插件 {plugin_name} 已卸载", "warnings": warnings}
 
+    def _release_and_detach(self, plugin: IPlugin) -> List[str]:
+        """仅解除当前实例的绑定，返回独立警告列表，保留磁盘数据供移动路径复用。"""
+        report = self.release_plugin_resources(plugin.plugin_id)
+        self._detach_plugin(plugin)
+        return list(report.errors)
+
+    def _remove_plugin_files(self, plugin_dir: Path, warnings: List[str]) -> None:
+        """删除已卸载插件目录及 UUID 记录，目录删除失败写入调用方的警告列表。"""
+        if plugin_dir.exists():
+            try:
+                shutil.rmtree(plugin_dir)
+            except OSError as exc:
+                warnings.append(f"删除插件目录失败: {exc}")
+                self._logger.error(get_name(), f'删除插件目录失败 {plugin_dir}: {exc}')
+        PluginIdentity(plugin_dir).delete()
+
     def move_plugin_to_scope(self, plugin_id: str, target_scope: str) -> Dict[str, Any]:
-        """把已安装插件移动到另一个插件目录（官方 ↔ 第三方）
+        """按 UUID 将插件移动到 target_scope（official 或 thirdparty）。
 
-        流程：前置校验 → 运行时卸载 → 移动插件目录 → 更新注册表分类与分组/排序。
-        插件身份标识（目录内 ``.plugin_info.json``）随目录一起移动，UUID、插件数据
-        与语言覆盖均保持不变；插件在原分类中的分组与排序记录会被清除，移动后在
-        目标分类中作为未分组插件排在末尾。
-
-        调用方需在成功后重新加载插件（``reload_plugins()``）使插件在目标分类下
-        生效——插件管理对话框经 ``_refresh_after_change()`` 完成。
-
-        Args:
-            plugin_id: 插件 UUID
-            target_scope: 目标范围（``official`` / ``thirdparty``）
-
-        Returns:
-            {"success": bool, "message": str, "warnings": List[str]}
+        保留 UUID、插件数据与语言覆盖，清除原分类的分组和排序。
+        返回 success、message 和 warnings。成功后调用方需重新加载插件。
         """
         plugin = self._plugin_registry.get(plugin_id)
         if plugin is None:
@@ -728,17 +706,15 @@ class PluginManager:
         self._logger.info(
             get_name(), f'移动插件 {plugin_name} ({plugin_id}): {source_dir} → {target_dir}')
 
-        # 1. 运行时卸载并从内存表移除（与卸载流程一致，避免残留指向旧目录的实例）
-        warnings = self.release_plugin_resources(plugin_id).errors
-        self._detach_plugin(plugin)
+        warnings = self._release_and_detach(plugin)
 
-        # 2. 移动插件目录；失败时重新扫描目录，尽量恢复到可用状态
+        # 移动失败时重新扫描目录，恢复当前可用的实例。
         error = self._move_plugin_directory(Path(source_dir), target_dir)
         if error:
             self.reload_plugins()
             return {"success": False, "message": error, "warnings": warnings}
 
-        # 3. 注册表分类与分组/排序记录跟随移动
+        # 仅在移动成功后更新分类、分组与排序。
         self.registry.set_scope(plugin_id, target_scope)
         self._remove_from_order_config(plugin_id)
         self.group_store.remove_plugin(plugin_id)
