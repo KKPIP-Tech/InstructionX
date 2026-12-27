@@ -379,7 +379,7 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
-  window_display.py         # 主窗口显示开关，F12 临时隐藏或恢复技能面板，独立于宽松/紧凑偏好
+  window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
   uikit_i18n.py             # 框架默认语言与插件根作用域，监听器随父对象销毁
