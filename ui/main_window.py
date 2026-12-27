@@ -776,6 +776,7 @@ class InstructionXMainWindow(QMainWindow):
         usage_panel = UsagePanel(dialog)
         layout.addWidget(usage_panel)
         dialog.exec()
+        dialog.deleteLater()
 
     # ===============================================================
     # AI 菜单

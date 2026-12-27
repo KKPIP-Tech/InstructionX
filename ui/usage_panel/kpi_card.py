@@ -2,13 +2,16 @@
 
 移植自用量面板 Demo：每张卡片包含小标题、大数值与「较上周期 ±x.x%」同比小字。
 同比趋势（up/down/flat）直接以 UIKit 令牌着色（成功绿涨 / 危险红降 / 灰无数据），
-卡片外观（底色/边框/圆角）同样取自令牌；对话框为短生命周期，颜色在构建时取一次。
+卡片外观（底色/边框/圆角）同样取自令牌；打开期间跟随应用实时切换。
 """
 
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout
 
 from core.i18n import get_language_manager, tr
 from InstructionX_UIKit import T, set_property
+from InstructionX_UIKit.theme import ThemeManager
+
+from .appearance import surface_qss
 
 # ===== 卡片尺寸 =====
 CARD_HEIGHT = 92
@@ -54,15 +57,16 @@ class KpiCard(QFrame):
         self._last_previous = 0.0
         # 固定高度：窗口缩小时由外层滚动区接管，卡片自身不缩水
         self.setFixedHeight(CARD_HEIGHT)
-        self.setStyleSheet(
-            f"KpiCard {{ background-color: {T('color.bg.elevated')};"
-            f" border: 1px solid {T('color.border')};"
-            f" border-radius: {T('radius.md')}px; }}"
-        )
-
         self._build_ui(title)
+        self._refresh_theme()
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
         self._retranslate_ui()
         get_language_manager().language_changed.connect(self._retranslate_ui)
+
+    def _refresh_theme(self) -> None:
+        """按现有涨跌状态刷新颜色，无需读取数据。"""
+        self.setStyleSheet(surface_qss("KpiCard"))
+        self._apply_trend_color(self._trend)
 
     def _build_ui(self, title: str) -> None:
         """构建卡片内部布局（标题 / 数值 / 同比三行标签）"""
@@ -79,7 +83,6 @@ class KpiCard(QFrame):
 
         self._delta_label = QLabel()
         self._trend = TREND_FLAT
-        self._apply_trend_color(TREND_FLAT)
 
         # 文本标签水平方向允许压缩（Ignored = 最小宽度为 0），
         # 避免 6 张卡片的文本宽度把整个内容区的最小宽度撑出窗口

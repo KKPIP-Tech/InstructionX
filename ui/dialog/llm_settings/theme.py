@@ -17,10 +17,9 @@ import os
 import tempfile
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, Qt, Slot
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import QDialog, QWidget
-from shiboken6 import isValid
 
 from InstructionX_UIKit import T
 from InstructionX_UIKit.theme import ThemeManager
@@ -535,14 +534,22 @@ def apply_dialog_theme(dialog: QDialog) -> Theme:
     return theme
 
 
-def _follow_app_theme(dialog: QDialog) -> None:
-    """连接 UIKit theme_changed：应用主题切换时对存活对话框重新换肤"""
-    if getattr(dialog, "_uik_theme_following", False):
-        return
-    dialog._uik_theme_following = True
+class _DialogThemeBinding(QObject):
+    """把应用主题连接的接收端放在对话框对象树中，随 Qt 父对象自动断开。"""
 
-    def _reapply(*_args) -> None:
-        if isValid(dialog):
+    def __init__(self, dialog: QDialog) -> None:
+        super().__init__(dialog)
+        ThemeManager.instance().theme_changed.connect(self._reapply)
+
+    @Slot()
+    def _reapply(self) -> None:
+        """仅对当前绑定的存活对话框应用主题。"""
+        dialog = self.parent()
+        if isinstance(dialog, QDialog):
             apply_dialog_theme(dialog)
 
-    ThemeManager.instance().theme_changed.connect(_reapply)
+
+def _follow_app_theme(dialog: QDialog) -> None:
+    """每个对话框只创建一次主题监听，不向全局信号注册捕获窗口的闭包。"""
+    if not hasattr(dialog, "_uik_theme_following"):
+        dialog._uik_theme_following = _DialogThemeBinding(dialog)

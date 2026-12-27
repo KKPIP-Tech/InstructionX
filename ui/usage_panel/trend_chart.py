@@ -22,7 +22,9 @@ from core.observability.names import UI_CHART_INGEST_MS
 from InstructionX_UIKit import T, set_property
 from InstructionX_UIKit.charts import ChartWidget
 from InstructionX_UIKit.components import Button, ComboBox, DatePicker
+from InstructionX_UIKit.theme import ThemeManager
 
+from .appearance import surface_qss
 from .formatting import local_tz, to_local_time
 
 
@@ -76,11 +78,8 @@ class TrendPanel(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("usageSubPanel")
-        self.setStyleSheet(
-            f"#usageSubPanel {{ background-color: {T('color.bg.elevated')};"
-            f" border: 1px solid {T('color.border')};"
-            f" border-radius: {T('radius.md')}px; }}"
-        )
+        self._refresh_theme()
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 8)
@@ -105,6 +104,10 @@ class TrendPanel(QFrame):
         self._update_fixed_height()
 
     # ------------------------------------------------------------------ UI
+
+    def _refresh_theme(self) -> None:
+        """同步图表外层容器，图表自身由 UIKit 刷新，不重建系列。"""
+        self.setStyleSheet(surface_qss("#usageSubPanel"))
 
     def _build_header(self) -> QHBoxLayout:
         """面板标题行（文案由 ``_retranslate_ui`` 统一设置）"""
