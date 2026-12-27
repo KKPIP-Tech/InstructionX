@@ -319,14 +319,16 @@ get_language_manager().plugin_language_changed.connect(self._on_plugin_language_
 
 在任何开发工作开始之前，必须完整阅读 InstructionX 框架 `docs/` 下的开发文档，以便了解插件的接口及框架工作原理；在需要深入了解 InstructionX 框架时，必须阅读框架源码。
 
-#### UIKit alpha-v1.0.4 基线与迁移
+#### UIKit alpha-v1.0.5 基线与迁移
 
-- 当前 UI 基线为 `InstructionX_UIKit alpha-v1.0.4`、`PySide6>=6.12.0`。真实窗口的 Chart 与 Blueprint 默认使用 `QCanvasPainterWidget + QRhi`，Qt 自动选择图形 API；显式 `rhi` 是完整快照回退，`raster` 仅用于软件参考。
+- 当前 UI 基线为 `InstructionX_UIKit alpha-v1.0.5`、`PySide6==6.12.0`。真实窗口的 Chart 与 Blueprint 默认使用 `QCanvasPainterWidget + QRhi`，Qt 自动选择图形 API；显式 `rhi` 是完整快照回退，`raster` 仅用于软件参考。
 - 禁止继续使用已删除的 `gl_available()`、`gl_series.py`、`QOpenGLWidget`、`UIKIT_CHART_GL`、`UIKIT_BLUEPRINT_GL`，不得恢复 GL 预热或通过 `QQuickWindow.setGraphicsApi()` 强制 OpenGL。
 - 图标统一使用 Iconoir 原名，经 `icon_names()` / `search_icons()` 查询；旧手绘图标名不再保留兼容映射。
 - 涉及图表或蓝图的插件优先使用内置系列和组件。自定义系列受 Canvas 精确类型检查限制，必须分别验证 Canvas 与 RHI，不得静默接受性能回退；需要日期 Tooltip 时可参考框架趋势图的内置 `heatmap` 接入方式。
 - `UIKIT_CHART_BACKEND` 与 `UIKIT_BLUEPRINT_BACKEND` 可取 `canvas` / `rhi` / `raster`；不得用软件或离屏耗时冒充真实性能。
-- alpha-v1.0.4 是经开发者批准的 UIKit 破坏性升级，不提供旧 UIKit 兼容 shim。既有插件必须按 `docs/ui/uikit-migration-alpha-v104.md` 完成适配；这不等于允许随意破坏插件自己的 `service_api`、发布订阅 key 或配置语义，这些公开业务契约仍按本文件兼容规则维护。
+- 从 1.0.4 升级的插件统一沿用 `InstructionX_UIKit` 顶层导入。宿主保留旧地图常量和共享注册表内置节点的身份。图表业务区域请显式传入 `geo.regions`，图表版本可省略或使用整数 1。蓝图图模型写出版本 2，旧版重新保存会丢分组，首次保存应另存副本。
+- 自动主题偏好仍为 `auto`，UIKit 使用 `system`。自绘请取 `current_theme_mode()` 或 `ThemeManager.effective_mode`。内置 MiSans 为进程级只读资源。插件挂载根继承有效语言，插件可显式设局部词表。详见 [UIKit 宿主集成](docs/utils/uikit-theme.md)。
+- alpha-v1.0.4 是经开发者批准的 UIKit 破坏性升级，不提供旧 UIKit 兼容 shim。早于 1.0.4 的插件必须按 `docs/ui/uikit-migration-alpha-v104.md` 完成适配；这不等于允许随意破坏插件自己的 `service_api`、发布订阅 key 或配置语义，这些公开业务契约仍按本文件兼容规则维护。
 
 #### 框架文档阅读清单
 

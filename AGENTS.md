@@ -14,7 +14,7 @@
 - 多厂商 LLM 集成（MiniMax、SiliconFlow、智谱 GLM、Ollama、OpenAI 兼容接口等），多会话管理、工具调用自动化（ToolCallExecutor）、多模态、用量统计
 - MCP 协议双向支持（内置 MCP Server 暴露插件 API；MCP Client 连接外部 MCP Server）
 - SQLite WAL 数据持久化层（DataProvider）、后台任务系统（BackgroundTaskManager）
-- InstructionX_UIKit 主题与组件体系（`ui/InstructionX_UIKit` 组件库：设计令牌 + light/dark/auto 全局主题，59 组件 + 原生 Canvas/RHI 图表引擎 + 蓝图节点图 + 仿 VS Code 代码编辑器 + 完整 Iconoir 图标库）、字体管理器（`core/font` 子系统：字体安装/卸载/预览/系统字体回退，框架不自带字体）
+- InstructionX_UIKit 主题与组件体系（`ui/InstructionX_UIKit` 组件库：设计令牌 + light/dark/auto 全局主题，197 个 QWidget 组件 + 原生 Canvas/RHI 图表引擎 + 蓝图节点图 + 仿 VS Code 代码编辑器 + 完整 Iconoir 图标库）、字体管理器（`core/font` 子系统：字体安装/卸载/预览/系统字体回退，UIKit 另行注册内置 MiSans，只读展示）
 - 多国语言（i18n）支持（`core/i18n` 子系统：XML 语言文件 + 回退链取词、界面语言实时切换、每插件语言覆盖；日志文案保持中文不国际化）
 
 - 应用标识：`InstructionX - CE`（组织名 `KKPIP-Tech`），当前版本 **Alpha 1.1.4**
@@ -28,7 +28,7 @@
 
 | 依赖 | 用途 |
 |------|------|
-| PySide6 >= 6.12.0 | Qt GUI 框架与 Qt Canvas Painter（直接 Canvas / QRhi） |
+| PySide6 == 6.12.0 | Qt GUI 框架与 Qt Canvas Painter（直接 Canvas / QRhi） |
 | requests >= 2.32 / aiohttp >= 3.14.5 | HTTP / 异步 HTTP（aiohttp 设安全最低版本） |
 | mcp >= 1.30.0, < 2 | MCP 协议（FastMCP） |
 | meteorjson[orjson] >= 3.13.0, < 4 | SQLite 后端的 JSON 序列化，兼容 orjson API 的临时安全替代包。`orjson` extra 为随包旧版 Setup 二进制提供导入兼容层 |
@@ -79,7 +79,7 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 - **分支中的测试数量**：`dev` 分支的 `test/` 仅保留 `test/core/data/test_data_provider.py` 作为 CI 冒烟基线；完整 pytest 套件在 `test` 分支维护，合入后不得仍按 dev 的单文件数量判断测试覆盖。现有测试约定：中文 docstring、`tmp_path` fixture、测试单例类时需重置 `XxxManager._instance = None`。
 - UI 测试不配置 offscreen 平台，CI 跑在 `windows-latest` 上使用真实 GUI。
 - 项目还有一类**独立验证脚本**（非 pytest，放在 `scripts/`，用 `.venv\Scripts\python.exe scripts\<name>.py` 直接运行）：
-  - `smoke_*.py`：核心链路无网冒烟测试（LLM、task、utils、i18n、字体管理、插件管理：安装/升级/降级/卸载/分组、本地插件包自动识别与插件集一次安装、包外文件兜底备份）；`smoke_setup_wizard.py` 针对原生 Setup（随包二进制、薄启动器与项目外工作目录、独立操作项、Activity/CLI 进度与持久日志、原生 CLI、兼容参数与 dry-run 安全）；`smoke_framework_update.py` 针对框架 Release 时间线、当前版本定位与指定 Tag 更新命令；`smoke_uikit_sync.py` 校验 UIKit 版本/模块/图标，`smoke_uikit_canvas.py` 以真实窗口和 Win32 客户区抓图验证 Canvas/RHI/raster 后端、趋势图 Tooltip 与最终帧
+  - `smoke_*.py`：核心链路无网冒烟测试（LLM、task、utils、i18n、字体管理、插件管理：安装/升级/降级/卸载/分组、本地插件包自动识别与插件集一次安装、包外文件兜底备份）；`smoke_setup_wizard.py` 针对原生 Setup（随包二进制、薄启动器与项目外工作目录、独立操作项、Activity/CLI 进度与持久日志、原生 CLI、兼容参数与 dry-run 安全）；`smoke_framework_update.py` 针对框架 Release 时间线、当前版本定位与指定 Tag 更新命令；`smoke_uikit_sync.py` 校验 UIKit 来源、版本、Qt 运行库、文件摘要、图标、着色器与 MiSans 注册，`smoke_uikit_canvas.py` 以真实窗口和 Win32 客户区抓图验证 Canvas/RHI/raster 后端、趋势图 Tooltip 与最终帧
   - `smoke_github_key_combo.py`：真实 GitHub 安装对话框弹层回归，验证选项 visualRect 不重叠、统一项高和显示后重排；
   - `smoke_github_keychain.py`：macOS Security.framework 与 GitHubKeyManager 真实保存链路（独立测试 service，覆盖 Unicode、纯十六进制 Token、原生类型桥接、读写替换删除、写后校验及 QApplication/QThread GUI 主线程编组；非 macOS 验证 DPAPI 工厂分支）；`smoke_github_private.py`：GitHub 多 Key、私有识别与重新绑定无网冒烟；`smoke_github_private_live.py` 读取本机测试 PAT/私有仓库环境变量，执行真实安装与 Release 下载，临时数据只写入 `temp/`
   - `check_i18n_completeness.py`：语言文件完整性校验（默认语言必须覆盖源码全部 `tr()` 调用，缺键 exit 1；其他语言缺键/孤立键 WARNING；支持 `--text-dir`/`--src-dir`/`--plugin-root`）
@@ -123,7 +123,7 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 - 面向插件的公开接口（`core/interfaces/` 中的 `IPlugin`、`IPluginInfo`、`PluginServices`，以及 `PluginManager`、`DataProvider`、`LLMPluginService`、`MCPManager` 等暴露给插件的 API、插件文件结构约定、自动注册机制）**必须保持良好的向后兼容性**；
 - **任何影响插件兼容性的修改**（接口签名变更、行为语义变化、废弃旧 API、插件目录/文件约定调整等），必须先向开发者说明影响范围与迁移成本，**征得开发者同意后方可实施**；
 - 确需演进接口时，优先采用新增接口/参数默认值/兼容层等方式平滑过渡，避免直接破坏既有插件。
-- **本次 UIKit Alpha 破坏性升级例外**：经开发者明确批准，alpha-v1.0.4 不保留旧 UIKit 兼容 shim；旧 UIKit 插件须按 `docs/ui/uikit-migration-alpha-v104.md` 适配。该例外不放宽上述框架核心公共接口的兼容要求，也不授权修改 `plugin/` 或 `custom_plugin/` 下的代码。
+- **历史 UIKit Alpha 破坏性升级例外**：经开发者明确批准，alpha-v1.0.4 不保留旧 UIKit 兼容 shim；旧 UIKit 插件须按 `docs/ui/uikit-migration-alpha-v104.md` 适配。当前 alpha-v1.0.5 宿主保留 1.0.4 的旧区域图入口和内置节点身份，详见 `docs/utils/uikit-theme.md`。历史例外不放宽上述框架核心公共接口的兼容要求，也不授权修改 `plugin/` 或 `custom_plugin/` 下的代码。
 
 ### 临时文件约定
 
@@ -261,6 +261,7 @@ core/
     manager.py              # PluginManager 单例：加载/注册插件、热重载（完整卸载旧实例）、
                             #   跨插件 API 注册、插件卸载（uninstall_plugin）、
                             #   插件分类移动（move_plugin_to_scope，官方 ↔ 第三方）、自定义分组与排序
+    resource_cleanup.py     # 插件卸载资源回收与分步错误汇总
     service_health.py       # 按插件与能力聚合健康快照、错误分类、恢复建议与关联 ID
     plugin_identity.py      # 插件 UUID（优先 {插件目录}/.plugin_info.json，不可写时回退
                             #   data/plugin_identity/{插件目录名}.json；卸载时 delete() 清理）
@@ -303,6 +304,7 @@ core/
     event_dispatcher.py     # 每订阅者独立有界邮箱与 worker、三种背压策略、单调序号和分发指标
     sqlite_backend.py       # SQLite WAL 后端（默认），schema 迁移、批量事务、SQL 分页/聚合
   task/                     # 后台任务系统
+    plugin_shutdown.py      # 限时等待任务并保留跨重载、跨启动恢复的定时计划
     background_task.py      # BackgroundTaskManager 单例：任务生命周期与兼容门面、全局截止期关闭
     executor_pools.py       # 长期/普通/高优独立有界执行池（4/2/32 worker）与工厂注入
     cancellation.py         # 协作取消令牌、取消结果、任务优先级与定时重入策略
@@ -355,7 +357,7 @@ core/
     sanitize.py             # 凭据、患者及插件自定义敏感字段递归脱敏
     instrumentation.py      # 数据库写入测量（原异常照常传播）
     names.py                # 框架指标名称单一来源
-  font/                     # 字体子系统（框架不自带字体）
+  font/                     # 用户和插件字体注册表（与 UIKit 内置 MiSans 分开）
     font_record.py          # FontRecord dataclass（frozen, slots）：字体注册记录
     exceptions.py           # FontInstallError：字体安装失败异常
     manager.py              # FontManager 单例：字体安装/卸载（复制到 data/fonts/）、
@@ -379,21 +381,24 @@ ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
+  uikit_compat.py           # 宿主兼容层，限定 alpha-v1.0.5，保留组件包原始文件
+  uikit_i18n.py             # 框架默认语言与插件根作用域，监听器随父对象销毁
   uikit_theme.py            # 全局主题入口：apply_uikit_theme(app, light/dark/auto) +
-                            #   current_theme_mode() + 排除区（标题栏/技能面板/工作区）兼容 QSS 附录
+                            #   requested_theme_mode() 偏好、current_theme_mode() 生效值 + 排除区（标题栏/技能面板/工作区）兼容 QSS 附录
   rhi_surface.py            # 顶层 RHI Surface 匹配（窗口标志确定后、show 前调用，
                             #   Qt 自动选择图形 API；不再强制 OpenGL 或预热 GL）
   native_window_frame.py    # Windows 非分层主窗口宿主 + DWM 圆角/阴影；
                             #   避免直接 Canvas/RHI 缩放后的点击穿透，其他平台保持原路径
   InstructionX_UIKit/       # PySide6 组件库（独立仓库 KKPIP-Tech/InstructionX_UIKit 的同步副本，
-                            #   alpha-v1.0.4：tokens/theme 主题系统 + 59 组件（含 BudgetSliderGroup、
+                            #   alpha-v1.0.5：tokens/theme 主题系统 + 197 个 QWidget 组件（含 BudgetSliderGroup、
                             #   MarkdownView 与 math_render）+ 13 布局 + 52 动画 + 完整 Iconoir 图标库 +
                             #   原生图表引擎（默认 QCanvasPainterWidget + QRhi 直接绘制，显式
                             #   QQuickView + Scene Graph RHI 快照回退，offscreen/raster 软件参考；
                             #   大数据紧凑存储/降采样/采样金字塔 + set_stream_data）+ 蓝图节点图 +
                             #   code_editor/ 仿 VS Code 代码编辑器（含语言补全与并排/内联 DiffEditor）+
                             #   mermaid/ 子包（官方 mermaid.js WebEngine 渲染 + 自绘降级 +
-                            #   交互查看器）；主项目不修改库内文件）
+                            #   交互查看器）、desktop/data/spatial/medical 与 resources/uikit.rcc。仅同步组件包，
+                            #   不引入上游 Demo，主项目不修改库内文件）
   skills_panel/             # 插件技能面板（默认紧凑，宽松/紧凑双模式；紧凑为切换行内仅图标插件列表，
                             #   保留主题底色且无黑框（border: none，ScrollArea 为 QFrame.Shape.NoFrame）、
                             #   分组展开区无外轮廓、统一行高、
@@ -536,7 +541,7 @@ config/ data/ logs/         # 运行时生成：配置、数据、日志
 ## 文档地图（docs/）
 
 - 架构：`docs/architecture/overview.md`、`module-dependencies.md`；SLO 与性能证据：`foundation-slo.md`、`foundation-performance.md`；故障/兼容/长稳：`foundation-validation.md`；可选进程隔离与 watchdog：`plugin-isolation.md`；部署灰度与最终证据：`foundation-deployment-guide.md`、`foundation-verification-report.md`
-- 主题与 UI 组件：`docs/utils/uikit-theme.md`（UIKit 主题系统）、`docs/ui/`；UIKit alpha-v1.0.4 迁移与插件适配：`docs/ui/uikit-migration-alpha-v104.md`
+- 主题与 UI 组件：`docs/utils/uikit-theme.md`（UIKit 1.0.5 集成、主题和插件兼容）、`docs/ui/`。1.0.4 历史迁移指南：`docs/ui/uikit-migration-alpha-v104.md`
 - 运行时稳定性：`docs/utils/gc-main-thread.md`（主线程 GC 守卫与 paint 闪退排查）
 - 插件系统：`docs/core/plugin-system/`（含 `plugin-development.md`）
 - 数据层：`docs/core/data-provider/`

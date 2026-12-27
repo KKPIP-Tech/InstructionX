@@ -8,6 +8,8 @@
 
 `LanguageManager` 是 InstructionX 的框架级多语言（i18n）子系统，负责框架与插件文案的统一取词、当前语言状态管理、语言变更通知与每插件语言覆盖。语言文件采用 **XML** 格式——一个语言一个文件（`text/<语言代码>.xml`），文件内以 `<group>` 划分分组；取词走「当前语言 → 默认语言 → ERROR_TEXT」回退链，任何缺失都不静默、不抛异常。
 
+框架启动时调用 `ui.uikit_i18n.install_uikit_language()`，将当前语言转换为 `QLocale` 并监听后续变化。框架的中、英、法、俄 XML 保持独立。UIKit 内置文案提供中文和英文，法语、俄语默认使用英文，插件可提供自己的翻译。`bind_plugin_language()` 在插件根控件上应用语言覆盖，保留插件自行设置的局部语言和翻译，监听器随控件销毁。详见 [UIKit 集成说明](../../utils/uikit-theme.md)。
+
 **模块位置**: `core/i18n/`
 
 **模式**: 单例模式（`LanguageManager._instance` + `get_language_manager()` 访问器 + 模块级 `tr()` 便捷函数）

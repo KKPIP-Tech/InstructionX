@@ -311,9 +311,8 @@ class TrendPanel(QFrame):
     def _push_series_data(self, series_data: List[List[object]]) -> bool:
         """结构未变时走流式数据入口：只换数据，不重建 option / 坐标系 / 渲染器
 
-        UIKit alpha-v1.0.4 的 ``set_stream_data`` 既不深拷贝 option 也不重建
-        渲染器，区间不变时静态层缓存持续命中；返回 False（系列序号越界、数据
-        不可用等）时由调用方回退全量渲染，避免图表停留在上一次数据。
+        ``set_stream_data`` 保留渲染器，轴与刻度不变时可复用静态层。
+        找不到系列或数据不可用时返回 False，由调用方回退到全量渲染。
 
         Args:
             series_data: 热力图数据 [[ISO 日期, 数值], ...]
@@ -331,11 +330,9 @@ class TrendPanel(QFrame):
     def _render_full(self, series_data: List[List[object]], start_d: date) -> None:
         """全量重建图表 option（首次渲染或指标 / 区间变化）并使层级缓存失效
 
-        失效缓存不可省略：alpha-v1.0.4 的静态层缓存键由尺寸、主题、轴解析
-        结果与坐标的 ``data_extent_version`` 构成，**不含日历 range**；日历图
-        没有 xAxis/yAxis，坐标每次重建后该版本号恒为 1，因此同尺寸切换区间会
-        命中上一次的静态位图，内建月份标签停留在旧区间。这里以一次静态层重绘
-        换取标签正确。
+        UIKit 1.0.5 会在全量设置时递增配置版本，使静态层重新绘制。
+        本面板保留旧版的显式缓存失效步骤，在调整渲染器显示名后一起刷新，
+        确保切换日期区间时月份标签和悬停提示采用同一份数据。
 
         Args:
             series_data: 热力图数据 [[ISO 日期, 数值], ...]
