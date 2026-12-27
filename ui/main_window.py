@@ -1138,6 +1138,12 @@ class InstructionXMainWindow(QMainWindow):
         self.activateWindow()
         self._tray_manager.hide()
 
+    def prepare_shutdown(self) -> None:
+        """收到应用退出通知后阻止关窗确认和再次请求 quit，停止接收新操作。"""
+        self._force_quit = True
+        self._quit_requested = True
+        self.setEnabled(False)
+
     def _quit_application(self) -> None:
         """真正退出程序（托盘菜单「退出」调用）：用户意图已明确，不再询问。"""
         self._force_quit = True

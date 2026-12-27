@@ -1,17 +1,21 @@
 """应用级生命周期协调器，统一记录关闭顺序、异常和全局截止期。"""
 
+import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, List, Optional
 
 from core.data import DataProvider
 from core.llm.llm_provider import LLMProvider
-from core.llm.usage_record_store import get_usage_record_store
+from core.llm.usage_record_store import UsageRecordStore
+from core.observability.sanitize import sanitize_text
 from core.plugin.manager import PluginManager
 from core.task import BackgroundTaskManager
 
 
+_MCP_MODULE = "core.mcp.manager"
+_MILLISECONDS = 1000
 _STEP_NAMES = (
     "stop_external_calls",
     "stop_new_tasks",
@@ -57,6 +61,35 @@ class LifecycleServices:
     data_provider: Any = None
     close_ui: Optional[Callable[[], None]] = None
 
+    @classmethod
+    def running(cls, close_ui: Callable[[], None] | None = None) -> "LifecycleServices":
+        """在退出时快照已启动的服务及可选 UI 清理函数，不为清理而创建服务。"""
+        # MCP 是可选子系统。只查询已加载的模块，避免退出时导入 SDK 或创建客户端。
+        loaded_mcp = sys.modules.get(_MCP_MODULE)
+        return cls(
+            task_manager=BackgroundTaskManager._instance,
+            plugin_manager=PluginManager._instance,
+            mcp_manager=getattr(loaded_mcp, "_module_instance", None),
+            llm_provider=LLMProvider._instance,
+            usage_store=UsageRecordStore._instance,
+            data_provider=DataProvider._instance,
+            close_ui=close_ui,
+        )
+
+
+def _result_error(result: object) -> str:
+    """将现有任务摘要、逐插件回收报告和 MCP、用量回执归并为脱敏错误。"""
+    if isinstance(result, dict):
+        count = result.get("unfinished", 0)
+        return f"{count} 个任务未确认停止" if count else ""
+    if isinstance(result, (list, tuple)):
+        return "；".join(filter(None, map(_result_error, result)))
+    if result is False or getattr(result, "success", True) is False:
+        errors = getattr(result, "errors", ())
+        reason = "；".join(map(str, errors)) or getattr(result, "error", "")
+        return sanitize_text(reason or "服务未完成清理")
+    return ""
+
 
 class ApplicationLifecycle:
     """按固定顺序关闭应用资源，单步异常不阻断后续清理。"""
@@ -64,13 +97,17 @@ class ApplicationLifecycle:
     DEFAULT_TIMEOUT = 15.0
 
     def __init__(self, services: Optional[LifecycleServices] = None):
-        self._services = services or self._default_services()
-        self._completed = False
+        self._services = services if services is not None else LifecycleServices.running()
+        self._started = False
+        self._lock = threading.Lock()
 
     def shutdown(self, timeout: float = DEFAULT_TIMEOUT) -> ShutdownReport:
         """在全局截止期内执行关闭；重复调用只返回 skipped 报告。"""
-        if self._completed:
-            return self._skipped_report()
+        # 关闭 Qt 窗口时可能同步重入。不得在持锁状态下运行插件或用户回调。
+        with self._lock:
+            if self._started:
+                return self._skipped_report()
+            self._started = True
         started = time.monotonic()
         deadline = started + timeout
         steps = [
@@ -85,51 +122,46 @@ class ApplicationLifecycle:
             self._run_step("close_data_provider", self._close_data_provider, deadline),
             self._run_step("close_ui", self._close_ui, deadline, direct=True),
         ]
-        self._completed = True
         timed_out = any(step.status == "timeout" for step in steps)
         success = all(step.status in ("success", "skipped") for step in steps)
         return ShutdownReport(steps, timed_out, success)
 
-    def _run_step(self, name, action, deadline, direct=False) -> LifecycleStepResult:
+    def _run_step(self, name: str, resolve: Callable, deadline: float,
+                  direct: bool = False) -> LifecycleStepResult:
         """执行一步并隔离异常；UI 步骤在主线程，其他步骤受线程截止期约束。"""
         started = time.monotonic()
+        try:
+            action = resolve()
+        except Exception as exc:
+            return LifecycleStepResult(name, "failed", 0.0, sanitize_text(exc))
         if action is None:
             return LifecycleStepResult(name, "skipped", 0.0)
         remaining = max(0.0, deadline - started)
         if remaining == 0 and not direct:
             return LifecycleStepResult(name, "timeout", 0.0, "全局关闭截止期已耗尽")
-        if direct:
-            return self._run_direct_step(name, action, started)
-        return self._run_bounded_step(name, action, started, remaining)
+        error = ""
 
-    @staticmethod
-    def _run_direct_step(name, action, started) -> LifecycleStepResult:
-        try:
-            actual_action = action()
-            if callable(actual_action):
-                actual_action()
-        except Exception as exc:
-            return LifecycleStepResult(name, "failed", (time.monotonic() - started) * 1000, str(exc))
-        return LifecycleStepResult(name, "success", (time.monotonic() - started) * 1000)
-
-    def _run_bounded_step(self, name, action, started, timeout) -> LifecycleStepResult:
-        outcome: Dict[str, str] = {}
         def invoke() -> None:
+            nonlocal error
             try:
-                actual_action = action()
-                if callable(actual_action):
-                    actual_action()
+                error = _result_error(action())
             except Exception as exc:
-                outcome["error"] = str(exc)
-        worker = threading.Thread(target=invoke, daemon=True, name=f"Lifecycle-{name}")
-        worker.start()
-        worker.join(timeout=timeout)
-        elapsed = (time.monotonic() - started) * 1000
-        if worker.is_alive():
-            return LifecycleStepResult(name, "timeout", elapsed, "步骤超过全局截止期")
-        if outcome:
-            return LifecycleStepResult(name, "failed", elapsed, outcome["error"])
-        return LifecycleStepResult(name, "success", elapsed)
+                error = sanitize_text(exc) or type(exc).__name__
+
+        if direct:
+            invoke()
+        else:
+            worker = threading.Thread(target=invoke, daemon=True, name=f"Lifecycle-{name}")
+            try:
+                worker.start()
+                worker.join(timeout=max(0.0, deadline - time.monotonic()))
+            except RuntimeError as exc:
+                return LifecycleStepResult(name, "failed", 0.0, sanitize_text(exc))
+        finished = time.monotonic()
+        elapsed = (finished - started) * _MILLISECONDS
+        if finished > deadline or (not direct and worker.is_alive()):
+            return LifecycleStepResult(name, "timeout", elapsed, error or "步骤超过全局截止期")
+        return LifecycleStepResult(name, "failed" if error else "success", elapsed, error)
 
     def _skipped_report(self) -> ShutdownReport:
         steps = [LifecycleStepResult(name, "skipped", 0.0) for name in _STEP_NAMES]
@@ -165,7 +197,9 @@ class ApplicationLifecycle:
 
     def _flush_usage(self):
         store = self._services.usage_store
-        return store.flush if store else None
+        if store is None:
+            return None
+        return getattr(store, "flush_detailed", None) or store.flush
 
     def _close_data_provider(self):
         provider = self._services.data_provider
@@ -173,16 +207,3 @@ class ApplicationLifecycle:
 
     def _close_ui(self):
         return self._services.close_ui
-
-    @staticmethod
-    def _default_services() -> LifecycleServices:
-        # 延迟读取 MCP 单例，避免 core.plugin ↔ core.mcp 的既有循环依赖在应用入口提前触发
-        from core.mcp.manager import _module_instance as mcp_instance
-        return LifecycleServices(
-            task_manager=BackgroundTaskManager._instance,
-            plugin_manager=PluginManager._instance,
-            mcp_manager=mcp_instance,
-            llm_provider=LLMProvider._instance,
-            usage_store=get_usage_record_store(),
-            data_provider=DataProvider._instance,
-        )
