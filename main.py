@@ -15,6 +15,7 @@ from shiboken6 import isValid
 # ===================================================================
 # ui
 from ui.main_window import InstructionXMainWindow
+from ui.uikit_i18n import install_uikit_language
 from ui.uikit_theme import apply_uikit_theme
 
 from utils.gc_main_thread import MainThreadGcGuard
@@ -24,10 +25,6 @@ from utils.macos_dock_icon import set_macos_dock_icon
 # ===================================================================
 # 应用生命周期（统一关闭外部服务、插件、任务和存储）
 from core.application_lifecycle import ApplicationLifecycle, LifecycleServices
-
-# ===================================================================
-# i18n（界面语言）
-from core.i18n import get_language_manager
 
 
 def _create_application() -> QApplication:
@@ -49,7 +46,7 @@ def _create_application() -> QApplication:
 
     # 提前初始化语言管理器：加载当前语言配置与语言文件缓存，
     # 确保主窗口构造期间全部 tr() 取词就绪（与主题初始化平级）
-    get_language_manager()
+    install_uikit_language()
     return application
 
 

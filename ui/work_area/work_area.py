@@ -9,6 +9,7 @@ from shiboken6 import isValid
 
 from core.i18n import get_language_manager, tr
 from core.interfaces import IPlugin
+from ui.uikit_i18n import bind_plugin_language
 from .load_error import PluginLoadError
 
 
@@ -77,6 +78,7 @@ class WorkArea(QObject):
                 if previous_owner == owner and widget is not old:
                     self._release(old)
         self._roots[widget] = owner
+        bind_plugin_language(widget, getattr(plugin, "plugin_id", None))
 
     def discard_stale(self, plugin: IPlugin, widget: QWidget | None) -> None:
         """丢弃重入时迟到的根，不影响后一次请求已挂载的控件或外部窗口。"""
