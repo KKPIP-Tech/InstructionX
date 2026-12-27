@@ -326,7 +326,7 @@ get_language_manager().plugin_language_changed.connect(self._on_plugin_language_
 - 图标统一使用 Iconoir 原名，经 `icon_names()` / `search_icons()` 查询；旧手绘图标名不再保留兼容映射。
 - 涉及图表或蓝图的插件优先使用内置系列和组件。自定义系列受 Canvas 精确类型检查限制，必须分别验证 Canvas 与 RHI，不得静默接受性能回退；需要日期 Tooltip 时可参考框架趋势图的内置 `heatmap` 接入方式。
 - `UIKIT_CHART_BACKEND` 与 `UIKIT_BLUEPRINT_BACKEND` 可取 `canvas` / `rhi` / `raster`；不得用软件或离屏耗时冒充真实性能。
-- 从 1.0.4 升级的插件统一沿用 `InstructionX_UIKit` 顶层导入。区域图请通过 `geo.regions` 提供多边形，`map` 只作标识。图表版本可省略或使用整数 1。蓝图内置 `start` 每次查询都返回本地化规格，请用 `(owner, type_name)` 识别定义，避免用 `is` 比较两次查询结果。蓝图图模型写出版本 2，旧版重新保存会丢分组，首次保存应另存副本。
+- 从 1.0.4 升级的插件统一沿用 `InstructionX_UIKit` 顶层导入。区域图请通过 `geo.regions` 提供多边形，`map` 只作标识。图表版本可省略或使用整数 1。蓝图内置 `start` 每次查询都返回本地化规格，请用 `(owner, type_name)` 识别定义，避免用 `is` 比较两次查询结果。卸载时通过 `registry.clear_owner(owner)` 清理插件私有定义，避免重复单项注销误删全局定义。蓝图图模型写出版本 2，旧版重新保存会丢分组，首次保存应另存副本。
 - 自动主题偏好仍为 `auto`，UIKit 使用 `system`。自绘请取 `current_theme_mode()` 或 `ThemeManager.effective_mode`。内置 MiSans 为进程级只读资源。插件挂载根继承有效语言，插件可显式设局部词表。详见 [UIKit 宿主集成](docs/utils/uikit-theme.md)。
 - alpha-v1.0.4 是经开发者批准的 UIKit 破坏性升级，不提供旧 UIKit 兼容 shim。早于 1.0.4 的插件必须按 `docs/ui/uikit-migration-alpha-v104.md` 完成适配；这不等于允许随意破坏插件自己的 `service_api`、发布订阅 key 或配置语义，这些公开业务契约仍按本文件兼容规则维护。
 
