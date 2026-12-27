@@ -67,11 +67,11 @@ class SkillsPanel(QWidget):
     def showEvent(self, event) -> None:
         """首次显示后按真实字体与 QSS 同步紧凑行高。"""
         super().showEvent(event)
-        QTimer.singleShot(0, self._sync_compact_metrics)
+        QTimer.singleShot(0, self, self._sync_compact_metrics)
 
     def _on_theme_changed(self, _mode: str) -> None:
         """主题变化后重新计算紧凑行高与导航状态。"""
-        QTimer.singleShot(0, self._sync_compact_metrics)
+        QTimer.singleShot(0, self, self._sync_compact_metrics)
 
     def _retranslate_ui(self) -> None:
         """集中重设技能面板用户可见文案（Pill 按钮与计数标签）"""
@@ -79,7 +79,7 @@ class SkillsPanel(QWidget):
         self.thirdparty_btn.setText(tr("skills_panel", "tab.thirdparty"))
         # 计数标签由 _switch_tab 按当前页刷新（模板含 {count} 占位符）
         self._switch_tab(self.stacked_widget.currentIndex())
-        QTimer.singleShot(0, self._sync_compact_metrics)
+        QTimer.singleShot(0, self, self._sync_compact_metrics)
 
     def set_plugin_manager(self, plugin_manager):
         """设置插件管理器"""
@@ -214,7 +214,7 @@ class SkillsPanel(QWidget):
         if compact:
             self.scroll_navigator.set_row_height(row_height)
         self.scroll_navigator.set_active(compact)
-        QTimer.singleShot(0, self._sync_compact_metrics)
+        QTimer.singleShot(0, self, self._sync_compact_metrics)
         self._schedule_navigation_refresh()
 
     def _compact_row_height(self) -> int:
@@ -309,7 +309,7 @@ class SkillsPanel(QWidget):
 
     def _schedule_navigation_refresh(self) -> None:
         """在布局完成后重新计算当前页溢出。"""
-        QTimer.singleShot(0, self.scroll_navigator.refresh)
+        self.scroll_navigator.schedule_refresh()
 
     def _switch_tab(self, index: int):
         """切换标签页"""
@@ -437,7 +437,7 @@ class SkillsPanel(QWidget):
 
             # 记录本次渲染时各插件的显示名，供语言变化时判断是否需要重建
             self._rendered_names = self._collect_plugin_names()
-            QTimer.singleShot(0, self._sync_compact_content_width)
+            QTimer.singleShot(0, self, self._sync_compact_content_width)
             self._schedule_navigation_refresh()
 
         except Exception as e:
@@ -469,7 +469,7 @@ class SkillsPanel(QWidget):
 
     def _on_group_toggled(self, _expanded: bool) -> None:
         """分组展开尺寸变化后重新计算内容宽度和溢出。"""
-        QTimer.singleShot(0, self._sync_compact_content_width)
+        QTimer.singleShot(0, self, self._sync_compact_content_width)
         self._schedule_navigation_refresh()
 
     def _clear_layout(self, layout):

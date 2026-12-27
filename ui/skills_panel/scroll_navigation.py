@@ -1,8 +1,9 @@
 """SkillsPanel 紧凑模式的横向滚动导航控件。"""
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QToolButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QScrollBar, QToolButton, QWidget
+from shiboken6 import isValid
 
 from core.i18n import get_language_manager, tr
 from InstructionX_UIKit import T, get_pixmap
@@ -44,6 +45,10 @@ class SkillsScrollNavigator(QWidget):
         super().__init__(parent)
         self._current_scroll_area: QScrollArea | None = None
         self._watched_scroll_areas: set[QScrollArea] = set()
+        # 让排队的刷新与导航一起销毁，连续 Resize 只保留一次回调。
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.timeout.connect(self.refresh)
         self._active = False
         self._row_height = DEFAULT_ROW_HEIGHT
         self._icon_size = self._fit_icon_size(self._row_height)
@@ -75,9 +80,10 @@ class SkillsScrollNavigator(QWidget):
 
     def watch(self, scroll_area: QScrollArea) -> None:
         """监听一个页面的滚动范围和视口尺寸，重复监听无副作用。"""
-        if scroll_area in self._watched_scroll_areas:
+        if not isValid(scroll_area) or scroll_area in self._watched_scroll_areas:
             return
         self._watched_scroll_areas.add(scroll_area)
+        scroll_area.destroyed.connect(self._discard_deleted_pages)
         bar = scroll_area.horizontalScrollBar()
         bar.rangeChanged.connect(self._on_scroll_changed)
         bar.valueChanged.connect(self._on_scroll_changed)
@@ -114,12 +120,31 @@ class SkillsScrollNavigator(QWidget):
             row_height - 2 * NAV_ICON_VERTICAL_PADDING,
         )
 
+    @Slot()
+    def _discard_deleted_pages(self) -> None:
+        """丢弃失效包装对象，旧页销毁时不得清除刚切换到的新页。"""
+        self._watched_scroll_areas = {page for page in self._watched_scroll_areas if isValid(page)}
+        self.refresh()
+
+    def _current_scroll_bar(self) -> QScrollBar | None:
+        """仅返回当前存活页面的滚动条，处理 Qt 延迟删除与刷新交错。"""
+        if not isValid(self):
+            return None
+        page = self._current_scroll_area
+        if page is None or not isValid(page):
+            self._current_scroll_area = None
+            return None
+        return page.horizontalScrollBar()
+
+    @Slot()
     def refresh(self) -> None:
         """根据当前页溢出和滚动位置同步可见性与边界状态。"""
-        if self._current_scroll_area is None:
+        if not isValid(self):
+            return
+        bar = self._current_scroll_bar()
+        if bar is None:
             self.hide()
             return
-        bar = self._current_scroll_area.horizontalScrollBar()
         overflow = self._active and bar.maximum() > bar.minimum()
         self.setVisible(overflow)
         self.left_btn.setEnabled(overflow and bar.value() > bar.minimum())
@@ -127,19 +152,24 @@ class SkillsScrollNavigator(QWidget):
 
     def _scroll_page(self, direction: int) -> None:
         """按当前可视页滚动，QScrollBar 自动钳制到合法范围。"""
-        if self._current_scroll_area is None:
+        bar = self._current_scroll_bar()
+        if bar is None:
             return
-        bar = self._current_scroll_area.horizontalScrollBar()
         bar.setValue(bar.value() + direction * bar.pageStep())
 
     def _on_scroll_changed(self, *_args) -> None:
         """滚动范围或位置变化后同步按钮状态。"""
         self.refresh()
 
+    def schedule_refresh(self) -> None:
+        """合并布局和滚动区发起的延迟刷新，随导航控件一起取消。"""
+        if isValid(self) and not self._refresh_timer.isActive():
+            self._refresh_timer.start()
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """视口 Resize 后在布局完成时重新计算溢出。"""
         if event.type() == QEvent.Type.Resize:
-            QTimer.singleShot(0, self.refresh)
+            self.schedule_refresh()
         return super().eventFilter(watched, event)
 
     def _reload_icons(self) -> None:
