@@ -8,14 +8,14 @@
 样式约定（UIKit 迁移后）：颜色一律实时取 UIKit 令牌 T()，输入框/按钮使用
 UIKit 组件（LineEdit/Button），全局 QSS 承担常规控件外观；仅列表卡片、
 徽章、分区边框等定制结构保留局部 QSS（颜色同样取自令牌）。
-对话框为模态短生命周期，主题色在打开时取一次（与旧行为一致）。
+对话框随系统主题变化刷新局部颜色，保留当前阅读位置和筛选条件。
 """
 import json
 import os
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QSize
+from PySide6.QtCore import Qt, QTimer, QSize, Slot
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel,
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from InstructionX_UIKit import MISANS_NOTICE, T, MONO_FAMILY, set_property
 from InstructionX_UIKit.components import Button, LineEdit, Message
+from InstructionX_UIKit.theme import ThemeManager
 
 from core.i18n import tr
 from utils.logging_tools import LoggerManager, get_name
@@ -187,11 +188,65 @@ class LicenseDialog(QDialog):
         self._bottom_bar: QFrame = None
         self._scroll: QScrollArea = None
 
+        self._detail_item: dict | None = None
         self._init_ui()
+        self._refresh_theme()
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
         self._copy_timer = QTimer(self)
         self._copy_timer.setSingleShot(True)
         self._copy_timer.timeout.connect(self._restore_copy_button)
         QTimer.singleShot(0, self, self._load_licenses)
+
+    @Slot()
+    def _refresh_theme(self) -> None:
+        """仅重设界面样式与富文本标题，不重读许可文件或重置滚动位置。"""
+        self._header.setStyleSheet(
+            f"#headerBar {{ border-bottom: 1px solid {T('color.border')}; }}")
+        self._left_panel.setStyleSheet(
+            f"#leftPanel {{ border-right: 1px solid {T('color.border')}; }}")
+        self._bottom_bar.setStyleSheet(
+            f"#bottomBar {{ border-top: 1px solid {T('color.border')}; }}")
+        self._license_text_label.setStyleSheet(f"""
+            QLabel {{
+                color: {T('color.text.primary')};
+                background-color: {T('color.bg.subtle')};
+                padding: 16px;
+                border-radius: {T('radius.lg')}px;
+                border: 1px solid {T('color.border')};
+                font-family: {MONO_FAMILY};
+                font-size: {T('font.sm')}px;
+            }}
+        """)
+        self._apply_list_theme()
+        if self._detail_item is not None:
+            self._detail_header.setText(self._header_html(self._detail_item))
+        self._update_selection_state()
+
+    def _apply_list_theme(self) -> None:
+        """按当前主题令牌刷新列表卡片的默认、悬停和选中态。"""
+        # 卡片式列表项：定制结构无对应 UIKit 组件，局部 QSS 颜色取令牌
+        self._list_widget.setStyleSheet(f"""
+            QListWidget {{
+                border: none;
+                background: transparent;
+                outline: none;
+            }}
+            QListWidget::item {{
+                padding: 4px;
+                margin: 4px 0px;
+                border-radius: {T('radius.lg')}px;
+                background: {T('color.bg.elevated')};
+                border: 1px solid {T('color.border')};
+            }}
+            QListWidget::item:hover {{
+                background: {T('color.bg.muted')};
+                border-color: {T('color.border.strong')};
+            }}
+            QListWidget::item:selected {{
+                background: {T('color.primary.subtle')};
+                border: 1px solid {T('color.primary')};
+            }}
+        """)
 
     # ------------------------------------------------------------------ UI
     def _init_ui(self):
@@ -214,8 +269,6 @@ class LicenseDialog(QDialog):
         self._header = QFrame()
         self._header.setFixedHeight(52)
         self._header.setObjectName("headerBar")
-        self._header.setStyleSheet(
-            f"#headerBar {{ border-bottom: 1px solid {T('color.border')}; }}")
         hl = QHBoxLayout(self._header)
         hl.setContentsMargins(20, 0, 16, 0)
 
@@ -233,8 +286,7 @@ class LicenseDialog(QDialog):
         left_panel = QFrame()
         left_panel.setFixedWidth(320)
         left_panel.setObjectName("leftPanel")
-        left_panel.setStyleSheet(
-            f"#leftPanel {{ border-right: 1px solid {T('color.border')}; }}")
+        self._left_panel = left_panel
         ll = QVBoxLayout(left_panel)
         ll.setContentsMargins(12, 12, 12, 12)
         ll.setSpacing(10)
@@ -249,29 +301,6 @@ class LicenseDialog(QDialog):
         list_w.itemClicked.connect(self._on_item_clicked)
         list_w.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         list_w.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        # 卡片式列表项：定制结构无对应 UIKit 组件，局部 QSS 颜色取令牌
-        list_w.setStyleSheet(f"""
-            QListWidget {{
-                border: none;
-                background: transparent;
-                outline: none;
-            }}
-            QListWidget::item {{
-                padding: 4px;
-                margin: 4px 0px;
-                border-radius: {T('radius.lg')}px;
-                background: {T('color.bg.elevated')};
-                border: 1px solid {T('color.border')};
-            }}
-            QListWidget::item:hover {{
-                background: {T('color.bg.muted')};
-                border-color: {T('color.border.strong')};
-            }}
-            QListWidget::item:selected {{
-                background: {T('color.primary.subtle')};
-                border: 1px solid {T('color.primary')};
-            }}
-        """)
         self._list_widget = list_w
         ll.addWidget(list_w, 1)
 
@@ -308,17 +337,6 @@ class LicenseDialog(QDialog):
         self._license_text_label.setTextFormat(Qt.TextFormat.PlainText)
         self._license_text_label.setWordWrap(True)
         self._license_text_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self._license_text_label.setStyleSheet(f"""
-            QLabel {{
-                color: {T('color.text.primary')};
-                background-color: {T('color.bg.subtle')};
-                padding: 16px;
-                border-radius: {T('radius.lg')}px;
-                border: 1px solid {T('color.border')};
-                font-family: {MONO_FAMILY};
-                font-size: {T('font.sm')}px;
-            }}
-        """)
         self._license_text_label.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self._scroll.setWidget(self._license_text_label)
         rl.addWidget(self._scroll, 1)
@@ -331,8 +349,6 @@ class LicenseDialog(QDialog):
         self._bottom_bar = QFrame()
         self._bottom_bar.setFixedHeight(52)
         self._bottom_bar.setObjectName("bottomBar")
-        self._bottom_bar.setStyleSheet(
-            f"#bottomBar {{ border-top: 1px solid {T('color.border')}; }}")
         bl = QHBoxLayout(self._bottom_bar)
         bl.setContentsMargins(20, 0, 20, 0)
         bl.setSpacing(8)
@@ -442,6 +458,7 @@ class LicenseDialog(QDialog):
 
     def _show_detail(self, item: dict) -> None:
         """切换组件详情，字体条目同时显示本地化文案和上游原始声明。"""
+        self._detail_item = item
         self._detail_header.setText(self._header_html(item))
         self._detail_header.setOpenExternalLinks(True)
         content = self._read_notice(item.get("license_file", ""))

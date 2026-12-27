@@ -11,7 +11,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from InstructionX_UIKit import T, set_property
 from InstructionX_UIKit.components import Button, LineEdit, Message
+from InstructionX_UIKit.theme import ThemeManager
 
 from core.font import FontInstallError, FontManager, get_font_manager
 from core.i18n import tr
@@ -70,8 +71,32 @@ class FontManagerDialog(QDialog):
         # 只有用户安装的条目可以持有 FontManager 注册表中的卸载 ID。
         self._selected: tuple[str, bool, str] | None = None
 
+        self._empty_hint: QListWidgetItem | None = None
         self._init_ui()
         self._reload_fonts()
+        self._refresh_theme()
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
+
+    @Slot()
+    def _refresh_theme(self) -> None:
+        """系统外观变化时仅刷新局部配色，保留字体选择、字号和示例文本。"""
+        self._header.setStyleSheet(
+            f"#fontDialogHeader {{ border-bottom: 1px solid {T('color.border')}; }}")
+        self._left_panel.setStyleSheet(
+            f"#fontListPanel {{ border-right: 1px solid {T('color.border')}; }}")
+        self._bottom_bar.setStyleSheet(
+            f"#fontDialogBottomBar {{ border-top: 1px solid {T('color.border')}; }}")
+        self._preview_label.setStyleSheet(f"""
+            QLabel {{
+                color: {T('color.text.primary')};
+                background-color: {T('color.bg.subtle')};
+                border: 1px solid {T('color.border')};
+                border-radius: {T('radius.lg')}px;
+                padding: 24px;
+            }}
+        """)
+        if self._empty_hint is not None:
+            self._empty_hint.setForeground(QColor(T("color.text.tertiary")))
 
     # ------------------------------------------------------------------ UI
     def _init_ui(self):
@@ -96,8 +121,7 @@ class FontManagerDialog(QDialog):
         header = QFrame()
         header.setFixedHeight(52)
         header.setObjectName("fontDialogHeader")
-        header.setStyleSheet(
-            f"#fontDialogHeader {{ border-bottom: 1px solid {T('color.border')}; }}")
+        self._header = header
         hl = QHBoxLayout(header)
         hl.setContentsMargins(20, 0, 16, 0)
 
@@ -115,8 +139,7 @@ class FontManagerDialog(QDialog):
         left_panel = QFrame()
         left_panel.setFixedWidth(280)
         left_panel.setObjectName("fontListPanel")
-        left_panel.setStyleSheet(
-            f"#fontListPanel {{ border-right: 1px solid {T('color.border')}; }}")
+        self._left_panel = left_panel
         ll = QVBoxLayout(left_panel)
         ll.setContentsMargins(12, 12, 12, 12)
         ll.setSpacing(10)
@@ -160,15 +183,6 @@ class FontManagerDialog(QDialog):
         self._preview_label = QLabel(tr(_TR_GROUP, "preview.hint"))
         self._preview_label.setAlignment(Qt.AlignCenter)
         self._preview_label.setWordWrap(True)
-        self._preview_label.setStyleSheet(f"""
-            QLabel {{
-                color: {T('color.text.primary')};
-                background-color: {T('color.bg.subtle')};
-                border: 1px solid {T('color.border')};
-                border-radius: {T('radius.lg')}px;
-                padding: 24px;
-            }}
-        """)
         rl.addWidget(self._preview_label, 1)
 
         self._resolve_label = QLabel("")
@@ -181,8 +195,7 @@ class FontManagerDialog(QDialog):
         bottom_bar = QFrame()
         bottom_bar.setFixedHeight(52)
         bottom_bar.setObjectName("fontDialogBottomBar")
-        bottom_bar.setStyleSheet(
-            f"#fontDialogBottomBar {{ border-top: 1px solid {T('color.border')}; }}")
+        self._bottom_bar = bottom_bar
         bl = QHBoxLayout(bottom_bar)
         bl.setContentsMargins(20, 0, 20, 0)
         bl.setSpacing(8)
@@ -208,6 +221,7 @@ class FontManagerDialog(QDialog):
     # ------------------------------------------------------------------ 数据
     def _reload_fonts(self) -> None:
         """重建三组字体，保留搜索条件并清除失效选中项。"""
+        self._empty_hint = None
         self._list_widget.clear()
         self._on_selection_changed(None, None)
         self._add_group_header(tr(_TR_GROUP, "group.installed"))
@@ -247,6 +261,7 @@ class FontManagerDialog(QDialog):
         """添加不可选择的灰色提示行（如空分组占位）"""
         item = QListWidgetItem(text)
         item.setFlags(Qt.NoItemFlags)
+        self._empty_hint = item
         item.setForeground(QColor(T("color.text.tertiary")))
         self._list_widget.addItem(item)
 
