@@ -28,7 +28,7 @@ from core.interfaces.health import (
     sanitize_health_message,
 )
 from .service_health import PluginServiceHealth
-from .resource_cleanup import PluginCleanup
+from .resource_cleanup import PluginCleanup, cancel_registered_tasks
 from core.data import DataProvider
 from core.task import BackgroundTaskManager
 from .config_manager import PluginConfigManager
@@ -270,16 +270,8 @@ class PluginManager:
         return self._service_health.get_health_issues()
 
     def cancel_all_plugin_tasks(self) -> Dict[str, int]:
-        """取消全部已加载插件拥有的任务并汇总未结束数量。"""
-        summary = {"cancelled": 0, "scheduled": 0, "long": 0, "unfinished": 0}
-        for plugin in self.get_all_plugins():
-            manager = getattr(getattr(plugin, "_services", None), "task_manager", None)
-            if manager is None:
-                continue
-            result = manager.cancel_tasks_by_plugin(plugin.plugin_id)
-            for key in summary:
-                summary[key] += result.get(key, 0)
-        return summary
+        """停止调度后批量等待本代任务；正常运行时保持显式取消接口的语义。"""
+        return cancel_registered_tasks(self.get_all_plugins())
 
     def release_plugin_resources(self, plugin_id: str) -> ResourceReleaseReport:
         """回收插件任务、订阅、API 和生命周期资源并返回完整结果。"""
