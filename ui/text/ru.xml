@@ -102,6 +102,7 @@
     <text key="title">Управление шрифтами</text>
     <text key="search.placeholder">Поиск шрифта…</text>
     <text key="group.installed">Установленные шрифты</text>
+    <text key="group.bundled">Встроенные шрифты (только чтение)</text>
     <text key="group.system">Системные шрифты</text>
     <text key="list.empty_hint">(Шрифты не установлены)</text>
     <text key="preview.sample_text">InstructionX — образец шрифта 0123 ABCabc АБВгде</text>

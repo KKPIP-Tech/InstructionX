@@ -72,6 +72,7 @@
       <text key="title">字体管理</text>
       <text key="search.placeholder">搜索字体...</text>
       <text key="group.installed">已安装字体</text>
+      <text key="group.bundled">内置字体（只读）</text>
       <text key="group.system">系统字体</text>
       <text key="list.empty_hint">（尚未安装字体）</text>
       <text key="preview.sample_text">InstructionX 字体预览 Font Preview 0123 ABCabc</text>

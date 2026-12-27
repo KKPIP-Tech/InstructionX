@@ -556,6 +556,7 @@ class InstructionXMainWindow(QMainWindow):
         """打开字体管理对话框（安装/卸载/预览）"""
         dialog = FontManagerDialog(self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_language_dialog(self):
         """打开界面语言选择对话框（确定后实时切换语言）"""

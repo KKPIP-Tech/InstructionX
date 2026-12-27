@@ -232,7 +232,7 @@ class FontManager:
         return [r.family for r in self.list_fonts()]
 
     def is_available(self, family: str) -> bool:
-        """检查字体家族是否可用（框架安装或系统自带）"""
+        """检查用户安装记录与 Qt 可见字族，包括 UIKit 注册的应用字体和系统字体。"""
         self._ensure_loaded()
         if family in self.installed_families():
             return True

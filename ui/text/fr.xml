@@ -110,6 +110,7 @@
     <text key="title">Gestion des polices</text>
     <text key="search.placeholder">Rechercher une police…</text>
     <text key="group.installed">Polices installées</text>
+    <text key="group.bundled">Polices intégrées (lecture seule)</text>
     <text key="group.system">Polices système</text>
     <text key="list.empty_hint">(Aucune police installée)</text>
     <text key="preview.sample_text">InstructionX — aperçu de police 0123 ABCabc Éàçù</text>

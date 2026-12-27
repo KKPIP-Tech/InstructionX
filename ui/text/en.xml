@@ -71,6 +71,7 @@ Plugins and background tasks will continue to work while running in the tray.]]>
       <text key="title">Font Management</text>
       <text key="search.placeholder">Search fonts...</text>
       <text key="group.installed">Installed Fonts</text>
+      <text key="group.bundled">Bundled Fonts (read-only)</text>
       <text key="group.system">System Fonts</text>
       <text key="list.empty_hint">(No fonts installed yet)</text>
       <text key="preview.sample_text">InstructionX Font Preview 0123 ABCabc</text>
