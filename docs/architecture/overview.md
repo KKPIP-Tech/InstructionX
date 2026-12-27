@@ -527,7 +527,6 @@ InstructionX/
 │   ├── InstructionX_UIKit/  # UIKit 组件库（alpha-v1.0.5，197 个 QWidget 组件、布局、图表
 │   │                        #   + 蓝图 + 代码编辑器 + 完整 Iconoir，同步副本不修改）
 │   ├── uikit_bootstrap.py   # sys.path 引导（使 UIKit 以顶层包可导入，main.py 第一个业务 import）
-│   ├── uikit_compat.py      # 1.0.4 插件地图与内置节点兼容
 │   ├── uikit_i18n.py        # 应用语言与插件根控件的局部语言
 │   ├── uikit_theme.py       # 全局主题入口（apply_uikit_theme 三模式 + 排除区兼容附录）
 │   ├── rhi_surface.py       # 顶层 RHI Surface 匹配（窗口标志确定后、show 前调用）

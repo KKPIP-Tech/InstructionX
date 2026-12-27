@@ -123,7 +123,7 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 - 面向插件的公开接口（`core/interfaces/` 中的 `IPlugin`、`IPluginInfo`、`PluginServices`，以及 `PluginManager`、`DataProvider`、`LLMPluginService`、`MCPManager` 等暴露给插件的 API、插件文件结构约定、自动注册机制）**必须保持良好的向后兼容性**；
 - **任何影响插件兼容性的修改**（接口签名变更、行为语义变化、废弃旧 API、插件目录/文件约定调整等），必须先向开发者说明影响范围与迁移成本，**征得开发者同意后方可实施**；
 - 确需演进接口时，优先采用新增接口/参数默认值/兼容层等方式平滑过渡，避免直接破坏既有插件。
-- **历史 UIKit Alpha 破坏性升级例外**：经开发者明确批准，alpha-v1.0.4 不保留旧 UIKit 兼容 shim；旧 UIKit 插件须按 `docs/ui/uikit-migration-alpha-v104.md` 适配。当前 alpha-v1.0.5 宿主保留 1.0.4 的旧区域图入口和内置节点身份，详见 `docs/utils/uikit-theme.md`。历史例外不放宽上述框架核心公共接口的兼容要求，也不授权修改 `plugin/` 或 `custom_plugin/` 下的代码。
+- **历史 UIKit Alpha 破坏性升级例外**：经开发者明确批准，alpha-v1.0.4 不保留旧 UIKit 兼容 shim；旧 UIKit 插件须按 `docs/ui/uikit-migration-alpha-v104.md` 适配。当前 alpha-v1.0.5 按上游原生行为解析区域图与内置 `start` 节点。区域图由调用方传入 `geo.regions`，内置规格按语言逐次生成，详见 `docs/utils/uikit-theme.md`。历史例外不放宽上述框架核心公共接口的兼容要求，也不授权修改 `plugin/` 或 `custom_plugin/` 下的代码。
 
 ### 临时文件约定
 
@@ -381,7 +381,6 @@ ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
-  uikit_compat.py           # 宿主兼容层，限定 alpha-v1.0.5，保留组件包原始文件
   uikit_i18n.py             # 框架默认语言与插件根作用域，监听器随父对象销毁
   uikit_theme.py            # 全局主题入口：apply_uikit_theme(app, light/dark/auto) +
                             #   requested_theme_mode() 偏好、current_theme_mode() 生效值 + 排除区（标题栏/技能面板/工作区）兼容 QSS 附录
