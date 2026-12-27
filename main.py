@@ -27,29 +27,6 @@ from utils.macos_dock_icon import set_macos_dock_icon
 from core.application_lifecycle import ApplicationLifecycle, LifecycleServices
 
 
-def _create_application() -> QApplication:
-    """创建应用，先初始化主题、语言，再允许构造插件和主窗口。"""
-    # RHI 图形 API 由 Qt 按平台自动选择；直接 Canvas 不经过 QQuickWindow，
-    # 顶层 Surface 在主窗口构造期、首次显示前完成匹配。
-    application = QApplication(sys.argv)
-
-    # 托盘模式前置条件：关闭「最后一个窗口关闭即退出」的隐式链路，
-    # 退出时机完全由代码显式控制（主窗口 closeEvent / 托盘菜单「退出」）
-    application.setQuitOnLastWindowClosed(False)
-
-    # 设置应用名称
-    application.setApplicationName("InstructionX - CE")
-    application.setOrganizationName("KKPIP-Tech")
-
-    # 设置 UIKit 全局主题（auto：自动检测系统主题）
-    apply_uikit_theme(application)
-
-    # 提前初始化语言管理器：加载当前语言配置与语言文件缓存，
-    # 确保主窗口构造期间全部 tr() 取词就绪（与主题初始化平级）
-    install_uikit_language()
-    return application
-
-
 def _install_exception_hook() -> None:
     """记录未捕获异常，并保留默认回溯，避免 pythonw 下静默失败。"""
     logger = LoggerManager()
@@ -99,7 +76,15 @@ def _run_event_loop(application: QApplication, window: InstructionXMainWindow) -
 
 def main() -> None:
     """启动桌面应用，保证清理全部完成后才恢复自动循环 GC。"""
-    application = _create_application()
+    # Qt 按平台选择 RHI。托盘应用仅在显式退出时结束事件循环。
+    application = QApplication(sys.argv)
+    application.setQuitOnLastWindowClosed(False)
+    application.setApplicationName("InstructionX - CE")
+    application.setOrganizationName("KKPIP-Tech")
+
+    # 在构造主窗口和插件前读取偏好，使初次绘制就采用正确的语言和主题。
+    apply_uikit_theme(application)
+    install_uikit_language()
     _install_exception_hook()
     main_window = InstructionXMainWindow()
     # 图标路径基于 main.py 所在目录推导，避免相对 CWD 失效
