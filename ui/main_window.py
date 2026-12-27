@@ -164,6 +164,7 @@ def _draw_shadow_tiles(painter: QPainter, pixmap: QPixmap,
 APP_CONFIG_PLUGIN_ID = "__app_config__"
 THEME_SETTING_KEY = "theme"
 SKILLS_PANEL_MODE_SETTING_KEY = "skills_panel_mode"
+_WINDOW_RESIZE_MARGIN = 8
 
 # 托盘图标路径（基于本文件位置推导，与 main.py 中窗口图标同一推导方式，
 # 避免相对 CWD 失效）
@@ -195,14 +196,8 @@ class InstructionXMainWindow(QMainWindow):
     """
 
     def __init__(self):
-        """
-        初始化主窗口
-
-        设置窗口尺寸，创建菜单栏，初始化插件系统。
-        """
-
+        """先初始化原生窗口与用户偏好，再构造插件界面和托盘。"""
         super().__init__()
-
         self._logger = LoggerManager()
         self._startup_failure_dialog_shown = False
 
@@ -227,6 +222,12 @@ class InstructionXMainWindow(QMainWindow):
         # SkillsPanel 尚未创建，先加载模式供菜单和布局使用
         self._load_interface_preferences()
 
+        self._build_window_content()
+        self._setup_window_interaction()
+        self._connect_language_signals()
+
+    def _build_window_content(self) -> None:
+        """按标题栏、菜单、插件区域的依赖顺序组装内容并监听换肤。"""
         # 创建主容器（用于圆角效果）
         self._container = QWidget()
         self._container.setObjectName("mainContainer")
@@ -254,6 +255,8 @@ class InstructionXMainWindow(QMainWindow):
         self._update_container_style()
         ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
 
+    def _setup_window_interaction(self) -> None:
+        """配置边缘拖动、托盘及退出守卫，在接收用户输入前建立状态。"""
         # 容器内阴影：预渲染位图 + 9 宫格绘制（见 paintEvent）。
         # 不用 QGraphicsDropShadowEffect：它会把整个容器子树的绘制重定向到
         # 离屏缓存，而硬件加速视口的帧更新无法触发效果源缓存失效。
@@ -262,7 +265,7 @@ class InstructionXMainWindow(QMainWindow):
         self._shadow_pixmap = None  # 惰性渲染，首次 paintEvent 时生成
 
         # 边缘 resize 相关变量
-        self._resize_margin = 8  # 边缘检测区域宽度
+        self._resize_margin = _WINDOW_RESIZE_MARGIN
         self._resize_dir = None  # 当前 resize 方向
         self._resize_start = None  # resize 起始位置和窗口大小
 
@@ -279,7 +282,8 @@ class InstructionXMainWindow(QMainWindow):
         # 创建系统托盘管理器并接线
         self._setup_tray()
 
-        # 语言切换时集中重设主窗口文案（Qt 对象销毁时自动断开连接）
+    def _connect_language_signals(self) -> None:
+        """语言切换时刷新主窗口文案与技能名称，Qt 在窗口销毁时断开连接。"""
         manager = get_language_manager()
         manager.language_changed.connect(self._retranslate_ui)
         # 技能面板的插件按钮名取自 plugin.plugin_name（插件可本地化该名称），

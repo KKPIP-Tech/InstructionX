@@ -16,6 +16,9 @@ from .plugin_group_widget import PluginGroupWidget
 from .scroll_navigation import SkillsScrollNavigator
 
 
+_GROUP_ITEM = "group"
+_OFFICIAL_SCOPE = "official"
+_THIRD_PARTY_SCOPE = "thirdparty"
 SKILLS_PANEL_RELAXED = "relaxed"
 SKILLS_PANEL_COMPACT = "compact"
 SKILLS_PANEL_MODES = frozenset((SKILLS_PANEL_RELAXED, SKILLS_PANEL_COMPACT))
@@ -421,16 +424,8 @@ class SkillsPanel(QWidget):
             # 清除激活状态（重要：因为旧按钮已被删除）
             self._active_button = None
 
-            # 按 scope 渲染：分组控件 + 未分组插件按钮
-            for scope, layout in (("official", self.official_layout),
-                                  ("thirdparty", self.thirdparty_layout)):
-                for item in self.plugin_manager.get_sorted_plugins(scope):
-                    if item[0] == "group":
-                        self._add_group_widget(layout, item[1], item[2])
-                    else:
-                        skill_btn = self._create_skill_button(item[1])
-                        if skill_btn is not None:
-                            layout.addWidget(skill_btn)
+            self._populate_scope(_OFFICIAL_SCOPE, self.official_layout)
+            self._populate_scope(_THIRD_PARTY_SCOPE, self.thirdparty_layout)
 
             # 更新当前标签页的计数
             self._switch_tab(self.stacked_widget.currentIndex())
@@ -443,12 +438,22 @@ class SkillsPanel(QWidget):
         except Exception as e:
             self._logger.error(get_name(), f'从插件管理器加载技能失败: {e}')
 
+    def _populate_scope(self, scope: str, layout: QHBoxLayout) -> None:
+        """按指定分类的显示顺序向横向布局添加分组或单个技能按钮。"""
+        for kind, item, *members in self.plugin_manager.get_sorted_plugins(scope):
+            if kind == _GROUP_ITEM:
+                self._add_group_widget(layout, item, members[0])
+                continue
+            button = self._create_skill_button(item)
+            if button is not None:
+                layout.addWidget(button)
+
     def _collect_plugin_names(self) -> dict:
         """收集当前各插件显示名快照（键为插件实例 id，值为 plugin_name）"""
         names = {}
-        for scope in ("official", "thirdparty"):
+        for scope in (_OFFICIAL_SCOPE, _THIRD_PARTY_SCOPE):
             for item in self.plugin_manager.get_sorted_plugins(scope):
-                plugins = item[2] if item[0] == "group" else (item[1],)
+                plugins = item[2] if item[0] == _GROUP_ITEM else (item[1],)
                 for plugin in plugins:
                     names[id(plugin)] = plugin.plugin_name
         return names
