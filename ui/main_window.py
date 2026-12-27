@@ -65,7 +65,8 @@ from core.task.background_task import BackgroundTaskManager
 from core.llm.llm_provider import get_llm_provider
 from core.i18n import tr, get_language_manager
 from utils.logging_tools import LoggerManager, get_name
-from ui.uikit_theme import apply_uikit_theme, current_theme_mode
+from ui.uikit_theme import apply_uikit_theme, requested_theme_mode
+from InstructionX_UIKit.theme import ThemeManager
 from ui.rhi_surface import prepare_rhi_surface
 from ui.native_window_frame import prepare_native_window_frame
 from InstructionX_UIKit import T
@@ -217,8 +218,8 @@ class InstructionXMainWindow(QMainWindow):
         self.setMinimumSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         self.resize(WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT)
 
-        # 获取当前主题
-        self._current_theme = current_theme_mode()
+        # 菜单记录用户偏好，系统亮暗变化不应把 auto 改为固定模式。
+        self._current_theme = requested_theme_mode()
 
         # 主题映射：浅色 → 深色 → 跟随系统
         self._theme_map = {'light': 'dark', 'dark': 'auto', 'auto': 'light'}
@@ -251,6 +252,7 @@ class InstructionXMainWindow(QMainWindow):
 
         # 应用容器样式
         self._update_container_style()
+        ThemeManager.instance().theme_changed.connect(self._on_theme_changed)
 
         # 容器内阴影：预渲染位图 + 9 宫格绘制（见 paintEvent）。
         # 不用 QGraphicsDropShadowEffect：它会把整个容器子树的绘制重定向到
@@ -634,10 +636,9 @@ class InstructionXMainWindow(QMainWindow):
                 DataNamespace.PRIVATE, "auto"
             )
 
-            # 如果保存的主题不是 auto，则应用它
-            if saved_theme != "auto":
-                self._current_theme = saved_theme
-                apply_uikit_theme(QApplication.instance(), saved_theme)  # type: ignore
+            if saved_theme != self._current_theme:
+                apply_uikit_theme(QApplication.instance(), saved_theme)
+                self._current_theme = requested_theme_mode()
         except Exception as e:
             # 加载失败时使用默认主题，但不静默吞掉错误
             self._logger.warning(get_name(), f"加载保存的主题设置失败，使用默认主题: {e}")
@@ -738,13 +739,17 @@ class InstructionXMainWindow(QMainWindow):
         self._menu_theme_action.setText(
             tr("main_window", "menu.edit.toggle_theme.current", label=label))
 
+    def _on_theme_changed(self, _effective: str) -> None:
+        """跟随系统和插件发起的换肤，不把临时模式写入用户配置。"""
+        self._current_theme = requested_theme_mode()
+        self._update_container_style()
+        self._update_theme_action_text()
+
     def _cycle_theme(self):
         """循环切换主题：浅色 → 深色 → 跟随系统"""
         next_theme = self._theme_map.get(self._current_theme, 'auto')
         self._current_theme = next_theme
         apply_uikit_theme(QApplication.instance(), next_theme)  # type: ignore
-        self._update_container_style()
-        self._update_theme_action_text()
         self._save_theme(next_theme)
 
     def _open_llm_settings_dialog(self):
