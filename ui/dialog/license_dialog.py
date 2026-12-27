@@ -1,7 +1,7 @@
 """
-开源组件许可对话框
+组件许可对话框
 
-读取 licenses/manifest.json 中登记的第三方开源组件许可证信息，
+读取 licenses/manifest.json 中登记的第三方组件许可证信息，
 左侧列表展示条目、支持搜索过滤，右侧展示许可证全文，并提供
 「复制全文」「打开文件夹」操作。
 
@@ -12,6 +12,7 @@ UIKit 组件（LineEdit/Button），全局 QSS 承担常规控件外观；仅列
 """
 import json
 import os
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSize
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QVBoxLayout, QWidget,
 )
 
-from InstructionX_UIKit import T, MONO_FAMILY, set_property
+from InstructionX_UIKit import MISANS_NOTICE, T, MONO_FAMILY, set_property
 from InstructionX_UIKit.components import Button, LineEdit, Message
 
 from core.i18n import tr
@@ -33,6 +34,8 @@ _logger = LoggerManager()
 
 # i18n 文案分组名
 _TR_GROUP = "dialog_license"
+_MISANS = "MiSans Global"
+_COPY_CONFIRMATION_MS = 1500
 
 
 # 许可证类型徽章配色（浅色底 + 深字，亮/暗主题下均可读，属刻意的品牌色设计）
@@ -155,13 +158,13 @@ class _LicenseItemWidget(QWidget):
 
 
 class LicenseDialog(QDialog):
-    """开源组件许可对话框
+    """组件许可对话框
 
-    职责：读取 licenses/manifest.json 中登记的第三方开源组件许可证信息，
+    职责：读取 licenses/manifest.json 中登记的第三方组件许可证信息，
     左侧列表展示条目、支持搜索过滤，右侧展示许可证全文，并提供
     「复制全文」「打开文件夹」操作。
 
-    典型用法：由主窗口「帮助 → 开源组件许可」菜单创建并 exec() 显示。
+    典型用法：由主窗口「帮助 → 组件许可」菜单创建并 exec() 显示。
     """
 
     def __init__(self, parent=None):
@@ -185,7 +188,10 @@ class LicenseDialog(QDialog):
         self._scroll: QScrollArea = None
 
         self._init_ui()
-        QTimer.singleShot(0, self._load_licenses)
+        self._copy_timer = QTimer(self)
+        self._copy_timer.setSingleShot(True)
+        self._copy_timer.timeout.connect(self._restore_copy_button)
+        QTimer.singleShot(0, self, self._load_licenses)
 
     # ------------------------------------------------------------------ UI
     def _init_ui(self):
@@ -284,6 +290,7 @@ class LicenseDialog(QDialog):
         rl.setSpacing(12)
 
         self._detail_header = QLabel()
+        self._detail_header.setWordWrap(True)
         self._detail_header.setStyleSheet("border: none;")
         rl.addWidget(self._detail_header)
 
@@ -298,6 +305,7 @@ class LicenseDialog(QDialog):
 
         # 许可全文：等宽字体 + 次级底卡片（定制结构，颜色取令牌）
         self._license_text_label = QLabel()
+        self._license_text_label.setTextFormat(Qt.TextFormat.PlainText)
         self._license_text_label.setWordWrap(True)
         self._license_text_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self._license_text_label.setStyleSheet(f"""
@@ -432,81 +440,69 @@ class LicenseDialog(QDialog):
             if isinstance(widget, _LicenseItemWidget):
                 widget.set_selected(lw_item.isSelected())
 
-    def _show_detail(self, item: dict):
-        name = item.get("name", "")
-        display = item.get("display_name", "")
-        version = item.get("version", "")
-        lic = item.get("license_type", "Unknown")
-        url = item.get("url", "")
-        copyright_text = item.get("copyright", "")
-        category = item.get("_category", "")
-
-        title = display if display else name
-        bg, fg = _get_license_colors(lic)
-        tp = T("color.text.primary")
-        ts = T("color.text.secondary")
-        accent = T("color.primary")
-
-        # 优化后的详情页头部布局
-        header_html = f'<div style="line-height: 1.5;">'
-
-        # 第一行：主标题 + 徽章
-        header_html += f'<div style="margin-bottom: 6px;">'
-        header_html += f'<span style="font-size: 16pt; font-weight: bold; color: {tp};">{title}</span>'
-        header_html += f'<span style="background-color: {bg}; color: {fg}; border-radius: 12px; padding: 3px 10px; font-size: 9pt; font-weight: 500; margin-left: 24px; vertical-align: middle;">{lic}</span>'
-        header_html += '</div>'
-
-        # 第二行：英文名称（如果有）
-        if display and display != name:
-            header_html += f'<div style="font-size: 10pt; color: {ts}; margin-bottom: 4px;">{name}</div>'
-
-        # 第三行：版本 + 分类
-        meta_info = []
-        if version:
-            meta_info.append(tr(_TR_GROUP, "detail.version", version=version))
-        if category:
-            meta_info.append(f'{category}')
-        if meta_info:
-            header_html += f'<div style="font-size: 9pt; color: {ts}; margin-bottom: 8px;">{" &nbsp;|&nbsp; ".join(meta_info)}</div>'
-
-        # 版权信息
-        if copyright_text:
-            header_html += f'<div style="font-size: 9pt; color: {ts}; margin-bottom: 4px; font-style: italic;">© {copyright_text}</div>'
-
-        # 链接（带悬停效果）
-        if url:
-            header_html += f'<div style="margin-top: 4px;">'
-            header_html += f'<a href="{url}" style="font-size: 9pt; color: {accent}; text-decoration: none; padding: 2px 0;">{url}</a>'
-            header_html += '</div>'
-
-        header_html += '</div>'
-
-        self._detail_header.setText(header_html)
+    def _show_detail(self, item: dict) -> None:
+        """切换组件详情，字体条目同时显示本地化文案和上游原始声明。"""
+        self._detail_header.setText(self._header_html(item))
         self._detail_header.setOpenExternalLinks(True)
+        content = self._read_notice(item.get("license_file", ""))
+        if item.get("name") == _MISANS:
+            texts = dict.fromkeys((tr("dialog_about", "misans"), MISANS_NOTICE))
+            content = "\n".join(texts) + "\n\n" + content
+        self._selected_license_text = content
+        self._license_text_label.setText(content)
+        self._scroll.verticalScrollBar().setValue(0)
 
-        # 加载许可文件
-        lic_rel = item.get("license_file", "")
-        lic_path = _get_manifest_dir().parent / lic_rel
-        self._selected_license_text = ""
+    @staticmethod
+    def _header_html(item: dict) -> str:
+        """转义清单字段，避免版本约束中的小于号被 Qt 解析为标签。"""
+        name = escape(item.get("name", ""))
+        title = escape(item.get("display_name", "")) or name
+        license_type = escape(item.get("license_type", "Unknown"))
+        bg, fg = _get_license_colors(license_type)
+        primary = T("color.text.primary")
+        secondary = T("color.text.secondary")
+        accent = T("color.primary")
+        version = item.get("version")
+        details = [
+            name if name != title else "",
+            escape(tr(_TR_GROUP, "detail.version", version=version)) if version else "",
+            escape(item.get("_category", "")),
+        ]
+        meta = " &nbsp;|&nbsp; ".join(part for part in details if part)
+        lines = [
+            f'<span style="font-size:16pt;font-weight:bold;color:{primary}">{title}</span>',
+            f' <span style="background-color:{bg};color:{fg};font-size:9pt">{license_type}</span>',
+            f'<div style="font-size:9pt;color:{secondary}">{meta}</div>',
+        ]
+        if credit := escape(item.get("copyright", "")):
+            lines.append(f'<div style="color:{secondary}"><i>{credit}</i></div>')
+        url = escape(item.get("url", ""))
+        if url.startswith(("https://", "http://")):
+            lines.append(f'<a href="{url}" style="color:{accent}">{url}</a>')
+        return "".join(lines)
 
-        if lic_path.exists():
-            try:
-                with open(lic_path, "r", encoding="utf-8") as f:
-                    self._selected_license_text = f.read()
-            except IOError:
-                self._selected_license_text = tr(_TR_GROUP, "detail.read_failed")
-        else:
-            self._selected_license_text = tr(
-                _TR_GROUP, "detail.file_not_found", path=lic_rel)
+    @staticmethod
+    def _read_notice(relative_path: str) -> str:
+        """读取本地许可文件，缺失或损坏时提供可见的失败信息。"""
+        path = _get_manifest_dir().parent / relative_path
+        if not path.is_file():
+            return tr(_TR_GROUP, "detail.file_not_found", path=relative_path)
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            _logger.warning(get_name(), f"许可文件读取失败 {path}: {error}")
+            return tr(_TR_GROUP, "detail.read_failed")
 
-        self._license_text_label.setText(self._selected_license_text)
-
-    def _on_copy(self):
+    def _on_copy(self) -> None:
+        """连续复制重置同一个计时器，关闭时由对话框回收。"""
         if self._selected_license_text:
             QApplication.clipboard().setText(self._selected_license_text)
-            orig = self._copy_btn.text()
             self._copy_btn.setText(tr(_TR_GROUP, "button.copied"))
-            QTimer.singleShot(1500, lambda: self._copy_btn.setText(orig))
+            self._copy_timer.start(_COPY_CONFIRMATION_MS)
+
+    def _restore_copy_button(self) -> None:
+        """恢复复制按钮原始状态。"""
+        self._copy_btn.setText(tr(_TR_GROUP, "button.copy_all"))
 
     def _on_open_folder(self):
         folder = _get_manifest_dir().parent

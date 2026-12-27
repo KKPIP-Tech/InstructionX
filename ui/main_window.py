@@ -594,11 +594,13 @@ class InstructionXMainWindow(QMainWindow):
         """打开关于对话框"""
         dialog = AboutDialog(self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_license_dialog(self):
-        """打开开源许可对话框"""
+        """打开组件许可对话框"""
         dialog = LicenseDialog(self)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_github_plugin_install_dialog(self):
         """打开从 GitHub 安装插件对话框"""

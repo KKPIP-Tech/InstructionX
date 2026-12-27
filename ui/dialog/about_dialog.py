@@ -1,6 +1,6 @@
 """
 关于对话框
-显示软件 Logo、名称、版本号、版权信息
+显示软件 Logo、名称、版本号、版权信息、许可入口与内置字体署名
 """
 import os
 
@@ -59,7 +59,19 @@ class AboutDialog(QDialog):
         layout.setSpacing(15)
         layout.setContentsMargins(30, 40, 30, 40)
 
-        # Logo
+        layout.addLayout(self._logo_layout())
+        layout.addWidget(_token_label("InstructionX - CE", "font.title.lg", bold=True))
+        layout.addWidget(_token_label(get_instructionx_version_display(), "font.sm"))
+        layout.addWidget(_token_label(tr(_TR_GROUP, "copyright"), "font.xs"))
+        layout.addWidget(_token_label(tr(_TR_GROUP, "misans"), "font.xs"))
+
+        statement = _token_label(tr(_TR_GROUP, "statement"), "font.xs")
+        statement.setWordWrap(True)
+        layout.addWidget(statement)
+        layout.addStretch()
+
+    def _logo_layout(self) -> QHBoxLayout:
+        """保持标识居中，并为没有图标文件的部署保留占位提示。"""
         logo_label = QLabel()
         logo_label.setFixedSize(128, 128)
         logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -79,23 +91,4 @@ class AboutDialog(QDialog):
         logo_container.addStretch()
         logo_container.addWidget(logo_label)
         logo_container.addStretch()
-        layout.addLayout(logo_container)
-
-        # 软件名称
-        layout.addWidget(_token_label("InstructionX - CE", "font.title.lg", bold=True))
-
-        # 版本号
-        layout.addWidget(_token_label(get_instructionx_version_display(), "font.sm"))
-
-        # 版权信息
-        layout.addWidget(_token_label(tr(_TR_GROUP, "copyright"), "font.xs"))
-
-        # 专有软件声明（中文摘要 + 英文法律声明）
-        proprietary_label = _token_label(
-            tr(_TR_GROUP, "statement"),
-            "font.xs",
-        )
-        proprietary_label.setWordWrap(True)
-        layout.addWidget(proprietary_label)
-
-        layout.addStretch()
+        return logo_container

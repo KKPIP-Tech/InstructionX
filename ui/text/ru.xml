@@ -59,11 +59,8 @@
     <text key="window.title">О программе</text>
     <text key="logo.placeholder">Логотип</text>
     <text key="copyright">© 2025-2026 dakuang. Все права защищены.</text>
-    <text key="statement"><![CDATA[Данное программное обеспечение является проприетарным.
-  Коммерческое использование сверх установленных порогов требует авторизации.
-
-  Proprietary software.
-  Commercial use requires authorization if thresholds are exceeded.]]></text>
+    <text key="misans">В программе используется шрифт MiSans.</text>
+    <text key="statement">GNU AGPL v3 или более поздняя версия с дополнительными условиями по разделу 7. Условия коммерческого использования и лицензии сторонних компонентов приведены в LICENSE и списке лицензий.</text>
   </group>
 
   <group name="dialog_update">

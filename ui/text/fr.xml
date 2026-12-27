@@ -67,11 +67,8 @@
     <text key="window.title">À propos</text>
     <text key="logo.placeholder">Logo</text>
     <text key="copyright">© 2025-2026 dakuang. Tous droits réservés.</text>
-    <text key="statement"><![CDATA[Ce logiciel est propriétaire.
-  L’utilisation commerciale au-delà des seuils définis nécessite une autorisation.
-
-  Proprietary software.
-  Commercial use requires authorization if thresholds are exceeded.]]></text>
+    <text key="misans">Ce logiciel utilise la police MiSans.</text>
+    <text key="statement">GNU AGPL v3 ou ultérieure avec conditions supplémentaires au titre de la section 7. Consultez LICENSE et les licences des composants pour les conditions commerciales et les droits des tiers.</text>
   </group>
 
   <group name="dialog_update">
