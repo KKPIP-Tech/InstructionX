@@ -216,7 +216,7 @@
       <text key="search.placeholder">搜索名称...</text>
       <text key="list.empty">未找到匹配的许可证</text>
       <text key="category.dependency">依赖</text>
-      <text key="detail.version">版本 v{version}</text>
+      <text key="detail.version">版本 {version}</text>
       <text key="detail.read_failed">(无法读取许可文件)</text>
       <text key="detail.file_not_found">(许可文件未找到: {path})</text>
       <text key="button.copy_all">复制全文</text>

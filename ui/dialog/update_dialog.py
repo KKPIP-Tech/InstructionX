@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
@@ -20,6 +20,7 @@ from core.interfaces import TaskStatus
 from core.task import BackgroundTaskManager
 from core.version import get_instructionx_version_string
 from InstructionX_UIKit import set_property
+from ui.dialog_geometry import fit_dialog
 from utils.logging_tools import LoggerManager, get_name
 from utils.thread_utils import run_in_ui_thread
 
@@ -58,7 +59,7 @@ class UpdateDialog(QDialog):
         self._accept_results = True
         self.setWindowTitle(tr("dialog_update", "title"))
         self.setModal(True)
-        self.resize(DIALOG_WIDTH, DIALOG_HEIGHT)
+        fit_dialog(self, QSize(DIALOG_WIDTH, DIALOG_HEIGHT))
         self._init_ui()
         self._start_check()
 

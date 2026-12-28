@@ -383,6 +383,7 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
+  dialog_geometry.py        # 设置及相关子窗口的初始客户区尺寸，按父窗口所在屏幕收缩
   settings/                 # 编辑 → 设置，按需加载界面、Provider、AI 用量查询、启动、关于五页
     providers/              # Ctrl+L 直达，逐实例草稿显式保存，地址或密钥变化丢弃旧请求，详见 docs/ui/settings.md
   window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
