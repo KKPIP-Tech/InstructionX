@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .bindings import Bindings, Command, Relation, Sequence, compare, effective
 from .builtins import FIXED
-from .keymap import Check, Keymap
+from .keymap import Check, Collision, Keymap
 from .policy import Problem
 from .preferences import DEFAULT_WAIT_MS, OVERRIDES, WAIT_KEY, WAIT_OPTIONS, Document
 
@@ -180,8 +180,21 @@ class BindingDraft:
         for (key, _), problem in plan.rejected.items():
             if key in touched:
                 raise EditError(problem)
-        if any(pair.left.id in touched or pair.right.id in touched for pair in plan.collisions):
+        if any(self._changed_collision(pair, touched) for pair in plan.collisions):
             raise EditError(Problem.OVERLAP)
+
+    def _changed_collision(self, pair: Collision, touched: set[str]) -> bool:
+        """恢复默认会移除覆盖，也可能把刚转给其他命令的键重新带回。"""
+        if pair.left.id in touched or pair.right.id in touched:
+            return True
+        for restored, other in ((pair.left, pair.right), (pair.right, pair.left)):
+            if restored.id in self.overrides or other.id not in self.overrides:
+                continue
+            previous = self.base.values.get(restored.id)
+            if previous is not None and restored.key not in previous:
+                return True
+        # 允许恢复全部默认，开发者原有的冲突仍由运行时按作用域裁决。
+        return False
 
     def encode(self, portable: Callable[[Sequence], str]) -> dict:
         """生成单次写入的完整对象。未知版本只读，未编辑的原始条目保持原样。"""
