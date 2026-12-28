@@ -10,7 +10,7 @@
 
 ### 1.1 概述
 
-`AboutDialog` 是应用程序的关于对话框，显示项目名称、版本和版权信息。
+`AboutDialog` 保留独立调用方式。主窗口的「帮助 → 关于」现在进入[设置窗口](main-window.md)的关于页，展示相同的项目与版本信息，可以打开本地框架许可证、组件许可和手动检查更新。
 
 ### 1.2 属性
 
@@ -462,7 +462,7 @@ dialog = FontManagerDialog(parent_window)
 dialog.exec()
 ```
 
-菜单入口：主窗口「编辑 → 字体管理...」（`InstructionXMainWindow._open_font_manager_dialog()`）。
+「编辑 → 字体管理...」和「编辑 → 设置 → 界面设置 → 管理字体」共用 `InstructionXMainWindow._open_font_manager_dialog()`。
 
 ---
 
@@ -668,7 +668,7 @@ dialog.start_inspect("/path/to/package.zip")
 
 ### 12.1 概述
 
-`UpdateDialog` 仅由主窗口「帮助 → 检查更新...」手动打开。构造弹窗时通过 `BackgroundTaskManager` 注册一次性 GitHub Release 检查；框架启动、菜单创建和定时调度均不会自动检查。
+用户从「帮助 → 检查更新...」或「编辑 → 设置 → 关于 → 检查更新」手动打开 `UpdateDialog`。构造弹窗时通过 `BackgroundTaskManager` 注册一次性 GitHub Release 检查。框架启动、打开设置或进入关于页均不会自动检查。
 
 ### 12.2 Release 时间线
 

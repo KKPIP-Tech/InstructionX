@@ -788,4 +788,24 @@ ID корреляции: {correlation_id}]]></text>
       <text key="confirm.risk">Продолжение установки не гарантирует совместимость. Всё равно установить?</text>
       <text key="confirm.install_anyway">Всё равно установить</text>
   </group>
+  <group name="settings">
+    <text key="title">Настройки</text>
+    <text key="menu">Настройки…</text>
+    <text key="appearance">Интерфейс</text>
+    <text key="appearance.note">Изменения применяются сразу. Язык, выбранный для каждого плагина, сохранится.</text>
+    <text key="theme">Тема</text>
+    <text key="theme.current">Сейчас · {current}</text>
+    <text key="density">Панель навыков</text>
+    <text key="language">Язык интерфейса</text>
+    <text key="fonts">Шрифты</text>
+    <text key="fonts.note">MiSans · Встроенный, только для чтения</text>
+    <text key="fonts.manage">Управление</text>
+    <text key="updates">Обновления платформы</text>
+    <text key="updates.note">Подключение к GitHub только при ручной проверке.</text>
+    <text key="license">Лицензия платформы</text>
+    <text key="view">Открыть</text>
+    <text key="third_party">Сторонние компоненты и шрифт MiSans</text>
+    <text key="license.error">Не удалось прочитать LICENSE. Проверьте комплектность файлов платформы.</text>
+    <text key="unsaved">Изменения применены, но не сохранены. Проверьте права записи в папку данных и повторите попытку.</text>
+  </group>
 </texts>

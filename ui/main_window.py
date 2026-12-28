@@ -31,7 +31,7 @@ from ui.skills_panel.panel import (
     SKILLS_PANEL_RELAXED,
 )
 from ui.dialog.plugin_management_dialog import PluginManagementDialog
-from ui.dialog.about_dialog import AboutDialog
+from ui.settings import SettingsDialog, SettingsPage
 from ui.dialog.license_dialog import LicenseDialog
 from ui.dialog.font_manager_dialog import FontManagerDialog
 from ui.dialog.github_plugin_install_dialog import GitHubPluginInstallDialog
@@ -248,6 +248,7 @@ class InstructionXMainWindow(QMainWindow):
 
         # 创建菜单栏并移到标题栏
         self._display_actions = WindowDisplayActions(self, self._title_bar, self._container_layout)
+        self._settings_dialog: Optional[SettingsDialog] = None
         self._create_menus()
 
         # 创建主布局内容
@@ -287,7 +288,8 @@ class InstructionXMainWindow(QMainWindow):
     def _connect_language_signals(self) -> None:
         """语言切换时刷新主窗口文案与技能名称，Qt 在窗口销毁时断开连接。"""
         manager = get_language_manager()
-        manager.language_changed.connect(self._retranslate_ui)
+        if hasattr(self, "_menu_edit"):
+            manager.language_changed.connect(self._retranslate_ui)
         # 技能面板的插件按钮名取自 plugin.plugin_name（插件可本地化该名称），
         # 而按钮文案在创建时固化，故语言变化时需重建按钮（只重建按钮，
         # 不重载插件、不触碰插件实例与工作区内容）；插件级语言覆盖同样会影响
@@ -449,6 +451,10 @@ class InstructionXMainWindow(QMainWindow):
         self._menu_edit.addAction(self._action_language)
         self._add_github_actions()
         self._display_actions.add_to_menu(self._menu_edit)
+        self._menu_edit.addSeparator()
+        self._action_settings = QAction(self)
+        self._action_settings.triggered.connect(self._open_settings)
+        self._menu_edit.addAction(self._action_settings)
 
     def _add_github_actions(self) -> None:
         """添加编辑菜单中的 GitHub Key 与安装动作。"""
@@ -476,6 +482,7 @@ class InstructionXMainWindow(QMainWindow):
     def _retranslate_ui(self) -> None:
         """集中重设主窗口全部用户可见文案（初始化末尾与语言切换时调用）"""
         self._menu_edit.setTitle(tr("main_window", "menu.edit"))
+        self._action_settings.setText(tr("settings", "menu"))
         self._action_plugin_manage.setText(
             tr("main_window", "menu.edit.plugin_management"))
         self._action_font_manage.setText(
@@ -577,9 +584,36 @@ class InstructionXMainWindow(QMainWindow):
         dialog.plugins_changed.connect(self._on_plugins_changed)
         dialog.exec()
 
+    def _open_settings(self) -> None:
+        """编辑菜单从界面设置页进入。"""
+        self._show_settings(SettingsPage.APPEARANCE)
+
+    def _show_settings(self, category: SettingsPage) -> None:
+        """在同一个设置窗口显示指定分类，保持工作区及当前插件不变。"""
+        if self._settings_dialog is None:
+            dialog = SettingsDialog(self, self._skills_panel_mode)
+            dialog.theme_selected.connect(self._set_theme)
+            dialog.density_selected.connect(self._set_skills_panel_mode)
+            dialog.fonts_requested.connect(self._open_font_manager_dialog)
+            dialog.update_requested.connect(self._open_update_dialog)
+            dialog.components_requested.connect(self._open_license_dialog)
+            dialog.finished.connect(self._release_settings)
+            self._settings_dialog = dialog
+        self._settings_dialog.select_page(category)
+        if not self._settings_dialog.isVisible():
+            self._settings_dialog.open()
+        self._settings_dialog.raise_()
+        self._settings_dialog.activateWindow()
+
+    def _release_settings(self) -> None:
+        """退出设置后释放各页面及其信号连接。"""
+        dialog, self._settings_dialog = self._settings_dialog, None
+        if dialog is not None:
+            dialog.deleteLater()
+
     def _open_font_manager_dialog(self):
         """打开字体管理对话框（安装/卸载/预览）"""
-        dialog = FontManagerDialog(self)
+        dialog = FontManagerDialog(self._settings_dialog or self)
         dialog.exec()
         dialog.deleteLater()
 
@@ -604,8 +638,8 @@ class InstructionXMainWindow(QMainWindow):
         self.skills_panel.load_skills_from_manager()
 
     def _open_update_dialog(self):
-        """手动打开检查更新对话框；除此入口外不创建检查任务。"""
-        dialog = UpdateDialog(self)
+        """仅在帮助菜单或关于页手动请求后创建检查任务。"""
+        dialog = UpdateDialog(self._settings_dialog or self)
         dialog.update_started.connect(self._on_update_started)
         dialog.exec()
         dialog.deleteLater()
@@ -616,14 +650,12 @@ class InstructionXMainWindow(QMainWindow):
         QTimer.singleShot(0, self._quit_application)
 
     def _open_about_dialog(self):
-        """打开关于对话框"""
-        dialog = AboutDialog(self)
-        dialog.exec()
-        dialog.deleteLater()
+        """帮助菜单直达关于页。"""
+        self._show_settings(SettingsPage.ABOUT)
 
     def _open_license_dialog(self):
         """打开组件许可对话框"""
-        dialog = LicenseDialog(self)
+        dialog = LicenseDialog(self._settings_dialog or self)
         dialog.exec()
         dialog.deleteLater()
 
@@ -689,6 +721,7 @@ class InstructionXMainWindow(QMainWindow):
         except Exception as e:
             # 保存失败不阻断主题切换，但记录日志便于排查
             self._logger.warning(get_name(), f"保存主题设置失败: {e}")
+            self._report_unsaved_appearance()
 
     def _load_saved_skills_panel_mode(self) -> None:
         """读取 Skills Area 模式；读取失败或值非法时回退默认紧凑模式。"""
@@ -723,6 +756,12 @@ class InstructionXMainWindow(QMainWindow):
             )
         except Exception as exc:
             self._logger.warning(get_name(), f"保存技能区模式失败: {exc}")
+            self._report_unsaved_appearance()
+
+    def _report_unsaved_appearance(self) -> None:
+        """保留当前外观，并向设置页说明偏好未保存。"""
+        if self._settings_dialog is not None:
+            Dialog.info(self._settings_dialog, tr("common", "warning"), tr("settings", "unsaved"))
 
     def _toggle_skills_panel_mode(self, checked: bool) -> None:
         """根据菜单触发在当前模式之间切换，不使用勾选状态。"""
@@ -759,6 +798,8 @@ class InstructionXMainWindow(QMainWindow):
 
     def _update_theme_action_text(self):
         """更新主题菜单项文字，显示当前主题"""
+        if not hasattr(self, "_menu_theme_action"):
+            return
         theme_label_keys = {
             'light': 'theme.light', 'dark': 'theme.dark', 'auto': 'theme.auto',
         }
@@ -775,10 +816,13 @@ class InstructionXMainWindow(QMainWindow):
 
     def _cycle_theme(self):
         """循环切换主题：浅色 → 深色 → 跟随系统"""
-        next_theme = self._theme_map.get(self._current_theme, 'auto')
-        self._current_theme = next_theme
-        apply_uikit_theme(QApplication.instance(), next_theme)  # type: ignore
-        self._save_theme(next_theme)
+        self._set_theme(self._theme_map.get(self._current_theme, 'auto'))
+
+    def _set_theme(self, mode: str) -> None:
+        """从菜单或设置界面应用并保存主题偏好（含跟随系统）。"""
+        self._current_theme = mode
+        apply_uikit_theme(QApplication.instance(), mode)
+        self._save_theme(mode)
 
     def _open_llm_settings_dialog(self):
         """

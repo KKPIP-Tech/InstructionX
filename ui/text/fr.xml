@@ -802,4 +802,24 @@ ID de corrélation : {correlation_id}]]></text>
       <text key="confirm.risk">Continuer l’installation ne garantit pas la compatibilité. Installer quand même ?</text>
       <text key="confirm.install_anyway">Installer quand même</text>
   </group>
+  <group name="settings">
+    <text key="title">Paramètres</text>
+    <text key="menu">Paramètres…</text>
+    <text key="appearance">Apparence</text>
+    <text key="appearance.note">Les changements sont immédiats. La langue choisie pour chaque extension est conservée.</text>
+    <text key="theme">Thème</text>
+    <text key="theme.current">Thème actuel · {current}</text>
+    <text key="density">Panneau des compétences</text>
+    <text key="language">Langue de l’interface</text>
+    <text key="fonts">Polices</text>
+    <text key="fonts.note">MiSans · Intégrée, en lecture seule</text>
+    <text key="fonts.manage">Gérer les polices</text>
+    <text key="updates">Mises à jour du cadre</text>
+    <text key="updates.note">Connexion à GitHub uniquement lors d’une vérification manuelle.</text>
+    <text key="license">Licence du logiciel</text>
+    <text key="view">Afficher</text>
+    <text key="third_party">Composants tiers et police MiSans</text>
+    <text key="license.error">Lecture de LICENSE impossible. Vérifiez que tous les fichiers du logiciel sont présents.</text>
+    <text key="unsaved">Modifications appliquées mais non enregistrées. Vérifiez les droits d’écriture du dossier de données et réessayez.</text>
+  </group>
 </texts>

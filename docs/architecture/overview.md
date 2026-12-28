@@ -327,7 +327,7 @@ from core.interfaces import (
 **文件位置**: `core/framework_update/`、`ui/dialog/update_dialog.py`
 
 **职责**:
-- 仅在用户点击「帮助 → 检查更新...」后读取官方 GitHub Release，不进行启动或定时自动检查。
+- 仅在用户点击「帮助 → 检查更新...」或「编辑 → 设置 → 关于 → 检查更新」时读取官方 GitHub Release，没有启动或定时自动检查。
 - 完整分页读取已发布 Release（含 Pre-release、排除 Draft），按发布时间倒序生成时间线并定位当前版本。
 - 通过 `BackgroundTaskManager` 执行一次性检查，结果经 `run_in_ui_thread` 返回 UI；弹窗关闭后忽略迟到结果。
 - 用户明确选择更高版本后，由 `FrameworkUpdateLauncher` 校验目标与本地修改，启动外部安装向导下载指定 Tag；更新过程不自动重启应用。
