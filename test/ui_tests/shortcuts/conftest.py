@@ -69,8 +69,8 @@ class FakePlugin:
 
 
 @pytest.fixture
-def desktop(qtbot, mocker):
-    """所有配置和服务隔离，安装函数可声明额外命令或模拟同 UUID 热重载。"""
+def unshown_desktop(qtbot, mocker):
+    """构造尚未显示的主窗口，隔离插件与偏好，支持从第一次显示起核实启动布局。"""
     provider = mocker.patch("ui.main_window.DataProvider").return_value
     provider.get_plugin_data.side_effect = lambda _id, key, ns, default: default
     manager = mocker.patch("ui.main_window.PluginManager").return_value
@@ -88,15 +88,22 @@ def desktop(qtbot, mocker):
     manager.get_all_plugins.return_value = [objects.a, objects.b, objects.c]
     objects.open = lambda plugin: _activate(qtbot, window, plugin)
     objects.press = lambda: _save_key(qtbot)
-    window.show()
-    window.raise_()
-    window.activateWindow()
-    qtbot.waitUntil(lambda: QApplication.activeWindow() is window and window.windowHandle().isExposed())
     yield objects
     if window._settings_dialog:
         window._settings_dialog.reject()
     window.prepare_shutdown()
     window.hide()
+
+
+@pytest.fixture
+def desktop(unshown_desktop, qtbot):
+    """普通交互用例等待窗口实际激活后才发送按键。"""
+    window = unshown_desktop.window
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    qtbot.waitUntil(lambda: QApplication.activeWindow() is window and window.windowHandle().isExposed())
+    return unshown_desktop
 
 
 def _install(service, key, extra):

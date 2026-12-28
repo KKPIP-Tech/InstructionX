@@ -30,8 +30,11 @@ def _startup(host, qtbot):
     window.skills_panel.load_skills_from_manager()
     values = {STARTUP_FULLSCREEN: True, STARTUP_SKILLS_VISIBLE: False, STARTUP_PLUGIN_ID: "A"}
     host.store.get_plugin_data.side_effect = lambda owner, key, ns, default: values.get(key, default)
-    window.hide()
+    assert not window.isVisible()
     window.show_at_startup()
+    # X11 在窗口映射前可能丢弃激活请求，先等真实窗口可见，再请求输入焦点。
+    assert QTest.qWaitForWindowExposed(window)
+    window.raise_()
     window.activateWindow()
     qtbot.waitUntil(lambda: window.isActiveWindow() and host.a.page is not None and host.a.page.isVisible())
     assert window.isFullScreen() and window.skills_panel.isHidden()
@@ -74,9 +77,9 @@ def _deliver(edge, center, input_type, qtbot):
 
 
 @pytest.mark.parametrize("input_type", ("click", "hover", "touch"))
-def test_kiosk_recovers_without_any_shortcut(desktop, qtbot, input_type):
+def test_kiosk_recovers_without_any_shortcut(unshown_desktop, qtbot, input_type):
     """真实窗口顶边接受点击、悬停、轻触，动作不写偏好、不重开插件。"""
-    h = desktop
+    h = unshown_desktop
     _occupy_display_keys(h)
     edge = _startup(h, qtbot)
     assert not h.window._display_actions.full_screen.shortcuts()

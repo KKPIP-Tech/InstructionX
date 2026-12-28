@@ -42,6 +42,7 @@ def isolated_window() -> Iterator[InstructionXMainWindow]:
         window = InstructionXMainWindow()
         try:
             window.show()
+            assert QTest.qWaitForWindowExposed(window)
             window.raise_()
             window.activateWindow()
             assert QTest.qWaitForWindowActive(window)
@@ -53,12 +54,20 @@ def isolated_window() -> Iterator[InstructionXMainWindow]:
             QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def focus_receiver(widget: QWidget) -> None:
+    """等待全屏恢复后的窗口激活和焦点交接，避免向失活的控件发送事件。"""
+    window = widget.window()
+    assert QTest.qWaitForWindowExposed(window)
+    window.activateWindow()
+    assert QTest.qWaitForWindowActive(window)
+    widget.setFocus()
+    QApplication.processEvents()
+    assert widget.hasFocus(), (type(widget).__name__, QApplication.focusWidget())
+
+
 def press_once(editor: QLineEdit, action: QAction) -> None:
     """将实际按键和一次自动重复发送给当前输入焦点，只允许一次动作。"""
-    assert QTest.qWaitForWindowActive(editor.window())
-    editor.setFocus()
-    QApplication.processEvents()
-    assert editor.hasFocus(), (action.text(), QApplication.focusWidget())
+    focus_receiver(editor)
     spy = QSignalSpy(action.triggered)
     key = action.shortcut()[0]
     QTest.keyClick(editor, key.key(), key.keyboardModifiers())
@@ -152,9 +161,7 @@ def check_chord(window: InstructionXMainWindow, run: Mock) -> None:
     initial = run.call_count
     button = QPushButton("导航", window.skills_panel)
     button.show()
-    button.setFocus()
-    QApplication.processEvents()
-    assert button.hasFocus()
+    focus_receiver(button)
     control = Qt.KeyboardModifier.ControlModifier
     chords = window._shortcuts.chords
     QTest.keyClick(button, Qt.Key.Key_K, control)
