@@ -778,7 +778,7 @@
     <text key="license.error">无法读取 LICENSE 文件，请检查框架文件是否完整。</text>
     <text key="unsaved">更改已应用，但未能保存。请检查数据目录的写入权限后重试。</text>
     <text key="startup">启动设置</text>
-    <text key="startup.note">下次启动时生效。F11 和 F12 只切换当前窗口。</text>
+    <text key="startup.note">下次启动时生效。这里的选项不改变当前窗口。</text>
     <text key="startup.fullscreen">启动时全屏</text>
     <text key="startup.skills">启动时显示技能面板</text>
     <text key="startup.plugin">启动时打开的插件</text>
@@ -786,8 +786,8 @@
     <text key="startup.plugin.empty">暂无可用插件。安装插件后即可选择。</text>
     <text key="startup.plugin.missing">已选插件暂不可用</text>
     <text key="startup.plugin.missing_note">已保留原选择。可以改选其他插件或关闭自动打开。</text>
-    <text key="startup.f11">全屏隐藏标题栏和菜单，按 F11 可恢复。</text>
-    <text key="startup.f12">隐藏后可按 F12 或点击空白工作区的链接恢复。</text>
+    <text key="startup.f11">按 {shortcut} 退出全屏，也可轻触屏幕顶部中央打开恢复菜单。</text>
+    <text key="startup.f12">按 {shortcut} 或点击空白工作区的链接可恢复面板。</text>
     <text key="startup.workspace">插件工作区</text>
     <text key="startup.full">全屏</text>
     <text key="startup.normal">普通窗口</text>
@@ -870,5 +870,8 @@
     <text key="unchanged">没有需要保存的更改。</text>
     <text key="failed">操作未完成，请检查插件状态和写入权限后重试。</text>
     <text key="operations">当前插件操作</text>
+    <text key="leave_fullscreen">退出全屏</text>
+    <text key="restore_touch">全屏时，轻触或悬停在屏幕顶部中央可打开恢复菜单。</text>
+    <text key="restore_link">可从编辑菜单、空白工作区链接或全屏恢复菜单显示面板。</text>
   </group>
 </texts>

@@ -16,6 +16,7 @@ from InstructionX_UIKit.components import ComboBox
 from InstructionX_UIKit.theme import ThemeManager
 from ui.dialog_geometry import fit_dialog
 from ui.rhi_surface import prepare_rhi_surface
+from ui.shortcuts.service import ShortcutService
 from ui.usage_panel import UsagePanel
 
 from .about import AboutPage
@@ -64,6 +65,7 @@ class SettingsDialog(QDialog):
     def __init__(
         self, parent: QWidget, density: str, startup: StartupPreferences,
         *, plugin_choices: Callable[[], dict[str, str]] = dict,
+        shortcuts: ShortcutService | None = None,
     ):
         super().__init__(parent)
         self.setObjectName("settings")
@@ -72,6 +74,7 @@ class SettingsDialog(QDialog):
         self._density = density
         self._startup = startup
         self._plugin_choices = plugin_choices
+        self._shortcuts = shortcuts
         self._pages = {}
         self._categories = tuple(_ICONS)
         self._build_layout()
@@ -166,7 +169,7 @@ class SettingsDialog(QDialog):
         if category == SettingsPage.USAGE:
             return UsagePanel(self.stack, embedded=True)
         if category == SettingsPage.STARTUP:
-            return StartupPage(self.stack, self._startup, self._plugin_choices)
+            return StartupPage(self.stack, self._startup, self._plugin_choices, self._shortcuts)
         if category == SettingsPage.ABOUT:
             page = AboutPage(self.stack)
             page.update_requested.connect(self.update_requested)

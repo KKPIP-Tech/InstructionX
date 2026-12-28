@@ -778,7 +778,7 @@ Correlation ID: {correlation_id}]]></text>
     <text key="license.error">Cannot read LICENSE. Check that the framework files are complete.</text>
     <text key="unsaved">Changes applied but could not be saved. Check write access to the data folder and try again.</text>
     <text key="startup">Startup</text>
-    <text key="startup.note">Applies at next launch. F11 and F12 only affect this window.</text>
+    <text key="startup.note">Changes take effect at the next launch. The current window stays as it is.</text>
     <text key="startup.fullscreen">Start in full screen</text>
     <text key="startup.skills">Show the skills panel on startup</text>
     <text key="startup.plugin">Plugin to open on startup</text>
@@ -786,8 +786,8 @@ Correlation ID: {correlation_id}]]></text>
     <text key="startup.plugin.empty">Install a plugin to make it available here.</text>
     <text key="startup.plugin.missing">Plugin unavailable</text>
     <text key="startup.plugin.missing_note">Your selection is saved. Choose another plugin or turn off automatic opening.</text>
-    <text key="startup.f11">Full screen hides the title bar and menus. Press F11 to restore them.</text>
-    <text key="startup.f12">When hidden, press F12 or use the link in the empty workspace to restore it.</text>
+    <text key="startup.f11">Press {shortcut} to exit full screen or tap the top center of the screen for recovery options.</text>
+    <text key="startup.f12">Press {shortcut} or use the link in the empty workspace to restore the panel.</text>
     <text key="startup.workspace">Plugin workspace</text>
     <text key="startup.full">Full screen</text>
     <text key="startup.normal">Windowed</text>
@@ -870,5 +870,8 @@ Correlation ID: {correlation_id}]]></text>
     <text key="unchanged">No changes to save.</text>
     <text key="failed">Operation failed. Check the plugin and write permissions, then retry.</text>
     <text key="operations">Current plugin actions</text>
+    <text key="leave_fullscreen">Exit full screen</text>
+    <text key="restore_touch">Tap or hover at the top center of the screen to restore the window.</text>
+    <text key="restore_link">Restore the panel from Edit, the empty workspace link or the full screen menu.</text>
   </group>
 </texts>

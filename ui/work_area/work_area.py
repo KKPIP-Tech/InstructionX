@@ -42,6 +42,7 @@ class WorkArea(QObject):
         self.work_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.work_placeholder.setProperty("placeholder", "true")
         self._skills_visible = True
+        self._panel_hint = ""
         self._startup_plugin_unavailable = False
         self.work_placeholder.linkActivated.connect(self._restore_skills)
         self.work_layout.addWidget(self.work_placeholder)
@@ -56,11 +57,19 @@ class WorkArea(QObject):
         hint = tr("work_area", "placeholder")
         if not self._skills_visible:
             title = escape(tr("main_window", "menu.edit.show_skills_panel"))
-            hint = f'<a href="show-skills">{title} (F12)</a>'
+            suffix = f" ({escape(self._panel_hint)})" if self._panel_hint else ""
+            hint = f'<a href="show-skills">{title}{suffix}</a>'
         if self._startup_plugin_unavailable:
             reason = escape(tr("work_area", "startup.unavailable"))
             hint = f"{reason}<br>{hint}"
         self.work_placeholder.setText(hint)
+
+    @Slot(str)
+    def set_panel_hint(self, shortcut: str) -> None:
+        """使用当前键位提示，键位为空时仍可点击恢复链接。"""
+        if self._panel_hint != shortcut:
+            self._panel_hint = shortcut
+            self._retranslate_ui()
 
     def show_startup_plugin_unavailable(self) -> None:
         """在初始工作区提示默认插件缺失，保留触屏恢复入口，避免弹窗阻断启动。"""

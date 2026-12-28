@@ -823,7 +823,7 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="license.error">Lecture de LICENSE impossible. Vérifiez que tous les fichiers du logiciel sont présents.</text>
     <text key="unsaved">Modifications appliquées mais non enregistrées. Vérifiez les droits d’écriture du dossier de données et réessayez.</text>
     <text key="startup">Démarrage</text>
-    <text key="startup.note">Les changements s’appliquent au prochain démarrage. F11 et F12 agissent sur la fenêtre active.</text>
+    <text key="startup.note">Les réglages s’appliquent au prochain démarrage et laissent la fenêtre actuelle inchangée.</text>
     <text key="startup.fullscreen">Démarrer en plein écran</text>
     <text key="startup.skills">Afficher le panneau des compétences au démarrage</text>
     <text key="startup.plugin">Plugin à ouvrir au démarrage</text>
@@ -831,8 +831,8 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="startup.plugin.empty">Installez un plugin pour pouvoir le choisir ici.</text>
     <text key="startup.plugin.missing">Plugin indisponible</text>
     <text key="startup.plugin.missing_note">Votre choix est conservé. Sélectionnez un autre plugin ou désactivez l’ouverture automatique.</text>
-    <text key="startup.f11">Le plein écran masque le titre et les menus. Appuyez sur F11 pour les rétablir.</text>
-    <text key="startup.f12">Pour réafficher le panneau, appuyez sur F12 ou utilisez le lien dans l’espace de travail vide.</text>
+    <text key="startup.f11">Appuyez sur {shortcut} pour quitter le plein écran ou touchez le centre du bord supérieur pour afficher le menu.</text>
+    <text key="startup.f12">Appuyez sur {shortcut} ou utilisez le lien dans l’espace de travail vide pour rétablir le panneau.</text>
     <text key="startup.workspace">Espace de travail</text>
     <text key="startup.full">Plein écran</text>
     <text key="startup.normal">Fenêtre normale</text>
@@ -915,5 +915,8 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="unchanged">Aucune modification à enregistrer.</text>
     <text key="failed">Échec. Vérifiez l’extension et les droits d’écriture, puis réessayez.</text>
     <text key="operations">Actions de l’extension active</text>
+    <text key="leave_fullscreen">Quitter le plein écran</text>
+    <text key="restore_touch">Touchez ou survolez le centre du bord supérieur pour rétablir la fenêtre.</text>
+    <text key="restore_link">Rétablissez le panneau via Édition, le lien de l’espace de travail vide ou le menu du plein écran.</text>
   </group>
 </texts>

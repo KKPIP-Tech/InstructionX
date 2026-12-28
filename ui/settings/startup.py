@@ -6,11 +6,13 @@ from html import escape
 from PySide6.QtCore import QSignalBlocker, Qt, Slot
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
+from core.commands.builtins import FULL_SCREEN, SKILLS_PANEL
 from core.display_preferences import STARTUP_FULLSCREEN, STARTUP_SKILLS_VISIBLE, StartupPreferences
 from core.i18n import tr
 from InstructionX_UIKit import T
 from InstructionX_UIKit.components import ComboBox, Dialog, Switch
 from InstructionX_UIKit.theme import ThemeManager
+from ui.shortcuts.service import ShortcutService
 
 from .common import PAGE_SPACING, OptionRow, PageBody, label
 
@@ -79,12 +81,16 @@ class StartupPage(PageBody):
     def __init__(
         self, parent: QWidget, preferences: StartupPreferences,
         plugin_choices: Callable[[], dict[str, str]] = dict,
+        shortcuts: ShortcutService | None = None,
     ):
         super().__init__(parent)
         self._preferences = preferences
         state = preferences.load()
         self._plugin_id = state.plugin_id
         self._plugin_choices = plugin_choices
+        self._shortcuts = shortcuts
+        if shortcuts is not None:
+            shortcuts.catalog_changed.connect(self._display_hints)
         self.fullscreen = Switch(state.fullscreen, parent=self.content)
         self.skills = Switch(state.skills_visible, parent=self.content)
         self.plugin = ComboBox(size="lg", parent=self.content)
@@ -111,11 +117,20 @@ class StartupPage(PageBody):
     def retranslate_ui(self) -> None:
         """更新页面文字和插件名称，按稳定 ID 保留选择。"""
         self.set_header(tr("settings", "startup"), tr("settings", "startup.note"))
-        self._full_row.set_text(tr("settings", "startup.fullscreen"), tr("settings", "startup.f11"))
-        self._skills_row.set_text(tr("settings", "startup.skills"), tr("settings", "startup.f12"))
+        self._display_hints()
         self.preview.panel.setText(tr("settings", "density"))
         self._refresh_plugins()
         self._refresh_preview()
+
+    @Slot()
+    def _display_hints(self) -> None:
+        """恢复操作始终提供无键盘说明，按平台显示仍可用的固定键。"""
+        full = self._shortcuts.primary(FULL_SCREEN) if self._shortcuts else ""
+        panel = self._shortcuts.primary(SKILLS_PANEL) if self._shortcuts else ""
+        fullscreen = tr("settings", "startup.f11", shortcut=full) if full else tr("shortcuts", "restore_touch")
+        skills = tr("settings", "startup.f12", shortcut=panel) if panel else tr("shortcuts", "restore_link")
+        self._full_row.set_text(tr("settings", "startup.fullscreen"), fullscreen)
+        self._skills_row.set_text(tr("settings", "startup.skills"), skills)
 
     def _refresh_plugins(self) -> None:
         """只读技能面板的名称快照。暂时缺失的插件保留原值，仍允许用户清空或替换。"""
