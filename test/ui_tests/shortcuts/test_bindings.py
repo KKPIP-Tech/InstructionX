@@ -1,5 +1,7 @@
 """窗口命令的完整序列比较、继承、清除与 Qt 往返。"""
 
+from itertools import product
+
 import pytest
 
 from core.commands.bindings import Relation, compare, effective
@@ -24,6 +26,35 @@ def test_scope_before_sequence(left, right, expected):
     assert compare(first, second, "A", None) == expected
     assert compare(first, second, "A", "A") == expected
     assert compare(first, second, "A", "B") == Relation.DISJOINT
+
+
+def test_all_scopes_and_prefixes():
+    """比较 1296 对 Qt 输入。独立枚举两次按键可达的完整输入，单段命中覆盖任意续键。"""
+    keys = ("Ctrl+S", "Ctrl+K", "Ctrl+F")
+    inputs = tuple(product(keys, repeat=2))
+    entries = []
+    sequences = [(key,) for key in keys] + list(inputs)
+    for owner, steps in product((None, "A", "B"), sequences):
+        pages = ("A", "B") if owner is None else (owner,)
+        stream = {(first, second) for first, second in inputs
+                  if steps in ((first,), (first, second))}
+        entries.append((owner, parse(", ".join(steps)), set(pages), stream))
+
+    observed = set()
+    assert len(entries) ** 2 == 1296
+    for left, right in product(entries, repeat=2):
+        a, x, pages_a, samples_a = left
+        b, y, pages_b, samples_b = right
+        expected = Relation.PREFIX
+        if samples_a.isdisjoint(samples_b):
+            expected = Relation.DISTINCT
+        if samples_a == samples_b:
+            expected = Relation.EXACT
+        if pages_a.isdisjoint(pages_b):
+            expected = Relation.DISJOINT
+        assert compare(x, y, a, b) == compare(y, x, b, a) == expected, (a, b, x, y)
+        observed.add(expected)
+    assert observed == set(Relation)
 
 
 def test_replacement_never_merges_with_defaults():

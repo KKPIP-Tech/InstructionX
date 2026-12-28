@@ -80,7 +80,7 @@ def unshown_desktop(qtbot, mocker):
     window = InstructionXMainWindow()
     qtbot.addWidget(window)
     service = window._shortcuts
-    feedback = [mocker.patch(f"ui.shortcuts.service.Notification.{k}") for k in ("success", "error", "info")]
+    feedback = [mocker.patch.object(service.feedback, k) for k in ("success", "error", "info")]
     objects = SimpleNamespace(window=window, service=service, manager=manager, store=provider)
     objects.success, objects.error, objects.info = feedback
     objects.install = lambda key, extra=None: _install(service, key, extra)

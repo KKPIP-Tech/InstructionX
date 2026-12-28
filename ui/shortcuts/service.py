@@ -10,7 +10,6 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import QMenu
 from shiboken6 import isValid
 
-from InstructionX_UIKit.components import Notification
 from core.commands.builtins import SAVE, SKILLS_PANEL
 from core.commands.editor import BindingDraft, EditError
 from core.commands.policy import Problem
@@ -27,6 +26,7 @@ from ui.shortcuts.chords import ChordDispatcher
 from ui.shortcuts.codec import native, parse
 from ui.shortcuts.configuration import ShortcutConfiguration
 from ui.shortcuts.desktop import DesktopKeys
+from ui.shortcuts.feedback import CommandFeedback
 from ui.shortcuts.focus import WindowFocus
 from ui.shortcuts.mount import WorkspaceMount
 from ui.shortcuts.workspace_menu import WorkspaceMenu
@@ -66,7 +66,7 @@ class ShortcutService(QObject):
         self.focus.ambiguity.connect(self._ambiguous)
         self._closed = False
         self._refreshing = False
-        self._notice: Notification | None = None
+        self.feedback = CommandFeedback(actions.window)
         post = partial(_send, ref(self))
         self.registry = CommandRegistry(post)
         self.catalog = Catalog(actions, self.registry)
@@ -88,7 +88,7 @@ class ShortcutService(QObject):
         """Qt 明确报告歧义后暂停该入口，仍保留菜单和其他备选。"""
         LoggerManager().warning(get_name(), "窗口与本地操作的快捷键有歧义，已让出重合按键")
         self.availability_changed.emit()
-        Notification.info(self.actions.window, tr("shortcuts", "title"), tr("shortcuts", "ambiguous"))
+        self.feedback.info(tr("shortcuts", "title"), tr("shortcuts", "ambiguous"))
 
     def load_preferences(self, provider: Callable[[], IDataProvider]) -> None:
         """配置读取失败时仍启用默认键，原因保留给设置页。"""
@@ -150,9 +150,7 @@ class ShortcutService(QObject):
 
     @Slot()
     def _mount_changed(self) -> None:
-        if self._notice is not None and isValid(self._notice):
-            self._notice.close()
-        self._notice = None
+        self.feedback.clear()
         self.focus.reset()
         self.refresh()
 
@@ -230,14 +228,14 @@ class ShortcutService(QObject):
         if not self.actions.window.isVisible():
             return
         display = {
-            CommandStatus.SUCCESS: (Notification.success, tr("shortcuts", "success")),
-            CommandStatus.NO_CHANGES: (Notification.info, tr("shortcuts", "unchanged")),
-            CommandStatus.FAILED: (Notification.error, tr("shortcuts", "failed")),
+            CommandStatus.SUCCESS: (self.feedback.success, tr("shortcuts", "success")),
+            CommandStatus.NO_CHANGES: (self.feedback.info, tr("shortcuts", "unchanged")),
+            CommandStatus.FAILED: (self.feedback.error, tr("shortcuts", "failed")),
         }
         notify, fallback = display[status]
         message = sanitize_text(result.message) if isinstance(result.message, str) else ""
         title = self.actions.caption(self.actions.actions[target.command_id])
-        self._notice = notify(self.actions.window, title, message or fallback)
+        notify(title, message or fallback)
 
     @Slot()
     def _stop(self) -> None:
