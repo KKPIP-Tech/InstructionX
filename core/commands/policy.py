@@ -14,6 +14,10 @@ class Problem(StrEnum):
     SYSTEM = "system"
     INPUT = "input"
     FIXED = "fixed"
+    MISSING = "missing"
+    OVERLAP = "overlap"
+    STALE = "stale"
+    DUPLICATE = "duplicate"
 
 
 # 宿主不接管本地编辑行为。Ctrl 在 macOS 的 Qt 可移植文本中对应 Command。

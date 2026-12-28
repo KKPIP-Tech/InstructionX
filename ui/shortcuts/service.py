@@ -1,5 +1,6 @@
 """在主窗口组装命令表、工作区目标与异步结果投递。"""
 
+from collections.abc import Callable
 from concurrent.futures import Future
 from functools import partial
 from weakref import ReferenceType, ref
@@ -10,14 +11,18 @@ from shiboken6 import isValid
 
 from InstructionX_UIKit.components import Notification
 from core.commands.builtins import SAVE, SKILLS_PANEL
+from core.commands.editor import BindingDraft
+from core.commands.preferences import ShortcutStore
 from core.commands.registry import CommandRegistry
 from core.commands.runner import Callbacks, CommandRunner, Refusal, Target
 from core.i18n import tr
+from core.interfaces.i_data_provider import IDataProvider
 from core.interfaces import CommandResult, CommandStatus
 from core.observability.sanitize import sanitize_text
 from ui.shortcuts.actions import WindowActions
 from ui.shortcuts.catalog import Catalog
-from ui.shortcuts.codec import native
+from ui.shortcuts.codec import native, parse
+from ui.shortcuts.configuration import ShortcutConfiguration
 from ui.shortcuts.mount import WorkspaceMount
 from ui.shortcuts.workspace_menu import WorkspaceMenu
 from utils.logging_tools import LoggerManager, get_name
@@ -57,6 +62,7 @@ class ShortcutService(QObject):
         post = partial(_send, ref(self))
         self.registry = CommandRegistry(post)
         self.catalog = Catalog(actions, self.registry)
+        self.configuration = ShortcutConfiguration(actions, self.catalog, self.registry)
         self.mount = WorkspaceMount(self, self.registry)
         callbacks = Callbacks(self.mount.root_for, self.refresh, post, self._feedback, self._log_error)
         self.runner = CommandRunner(self.registry, callbacks)
@@ -64,6 +70,21 @@ class ShortcutService(QObject):
         self.changed.connect(self.refresh)
         self.mount.changed.connect(self._mount_changed)
         self.catalog_changed.connect(self._sync_panel_hint)
+
+    def load_preferences(self, provider: Callable[[], IDataProvider]) -> None:
+        """配置读取失败时仍启用默认键，原因保留给设置页。"""
+        self.configuration.load(ShortcutStore(provider, parse))
+        self.refresh()
+        self.catalog_changed.emit()
+
+    def apply(self, draft: BindingDraft) -> None:
+        """应用设置并通知依赖者。失败保留原草稿并将校验或存储异常交给设置页。"""
+        try:
+            self.configuration.apply(draft, self._install)
+        finally:
+            # 安装期间的插件卸载、切页或条件刷新需在发布完成后统一重算。
+            QTimer.singleShot(0, self, self.refresh)
+        self.catalog_changed.emit()
 
     def primary(self, command_id: str) -> str:
         """返回窗口命令的首个有效展示键，不把临时焦点避让当成永久解绑。"""
@@ -83,7 +104,7 @@ class ShortcutService(QObject):
 
     @Slot(object)
     def _action_requested(self, target: Target) -> None:
-        if not self._closed and self.actions.window.isVisible():
+        if not self._closed and not self.configuration.applying and self.actions.window.isVisible():
             self.runner.dispatch(target, "action")
 
     @Slot(object, str, object)
@@ -102,7 +123,7 @@ class ShortcutService(QObject):
         """只核验当前页面。谓词能切页，重入时外层计划必须丢弃。"""
         if self._closed or self.menu is None:
             return
-        if self._refreshing:
+        if self._refreshing or self.configuration.applying:
             return
         self._refreshing = True
         try:
@@ -180,6 +201,7 @@ class ShortcutService(QObject):
         if self._closed:
             return
         self._closed = True
+        self.configuration.closed = True
         self.runner.close()
         self.mount.clear()
         self.registry.clear()

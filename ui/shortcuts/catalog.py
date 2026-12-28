@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from PySide6.QtGui import QGuiApplication, QKeySequence
 
-from core.commands.bindings import Bindings, Command, Sequence, effective
+from core.commands.bindings import MAX_STEPS, Bindings, Command, Sequence, effective
 from core.commands.builtins import SAVE
 from core.commands.keymap import Keymap
 from core.commands.policy import KeyboardPolicy, Problem
@@ -102,7 +102,16 @@ class Catalog:
 
     def check(self, command_id: str, key: Sequence) -> Problem | None:
         """按规范化段逐一检查平台占用、固定键及纯文本输入。"""
+        try:
+            if not 1 <= len(key) <= MAX_STEPS or parse(portable(key)) != key:
+                return Problem.INVALID
+        except (TypeError, OverflowError, ValueError):
+            return Problem.INVALID
         return self.policy.reason(command_id, tuple(portable((step,)) for step in key))
+
+    def configure(self, values: Mapping[str, Bindings]) -> None:
+        """先重算完整生效表，成功后一次替换覆盖和键表。"""
+        self.overrides, self.keymap = dict(values), self.plan(values)
 
     def plan(self, overrides: Mapping[str, Bindings]) -> Keymap:
         """解析给定覆盖的潜在交集，不改动实时生效表。"""
