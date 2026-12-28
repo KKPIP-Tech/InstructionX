@@ -27,7 +27,7 @@ def test_menu_reuses_window_and_destroys_pages_on_close(qtbot, settings_host):
     assert isinstance(page, AppearancePage)
     assert dialog.isVisible() and dialog.isModal()
     assert dialog.stack.count() == 1
-    window._action_about.trigger()
+    dialog.buttons.button(dialog.picker.findData(SettingsPage.ABOUT)).click()
     assert window._settings_dialog is dialog
     assert isinstance(dialog.stack.currentWidget(), AboutPage)
     window._action_settings.trigger()
@@ -37,13 +37,14 @@ def test_menu_reuses_window_and_destroys_pages_on_close(qtbot, settings_host):
     qtbot.keyClick(dialog, Qt.Key.Key_Escape)
     assert window._settings_dialog is None
     qtbot.waitUntil(lambda: not isValid(page))
-    window._action_about.trigger()
+    window._action_settings.trigger()
     assert window._settings_dialog is not dialog
     assert window._settings_dialog.stack.count() == 1
+    assert isinstance(window._settings_dialog.stack.currentWidget(), AppearancePage)
 
 
-def test_appearance_controls_share_menu_preferences(settings_host):
-    """用菜单相同的键保存，跟随系统保持 auto，面板密度不改变显隐。"""
+def test_appearance_controls_keep_preferences(settings_host):
+    """沿用原有键保存，跟随系统保持 auto，面板密度不改变显隐。"""
     window = settings_host.window
     window._action_settings.trigger()
     page = window._settings_dialog.stack.currentWidget()
@@ -51,14 +52,15 @@ def test_appearance_controls_share_menu_preferences(settings_host):
     for index, mode in ((1, "light"), (2, "dark"), (0, "auto")):
         page.theme.set_current(index)
         assert requested_theme_mode() == window._current_theme == mode
-        assert tr("main_window", f"theme.{mode}") in window._menu_theme_action.text()
+        assert page.theme.current_text() == tr("main_window", f"theme.{mode}")
         settings_host.store.set_plugin_data.assert_called_with(
             "__app_config__", "theme", mode, DataNamespace.PRIVATE, notify=False,
         )
     for index, mode in ((1, "relaxed"), (0, "compact")):
         page.density.set_current(index)
         assert window._skills_panel_mode == mode
-        assert tr("skills_panel", f"mode.{mode}") in window._action_skills_mode.text()
+        assert page.density.current_text() == tr("skills_panel", f"mode.{mode}")
+        assert window.skills_panel.display_mode == mode
         settings_host.store.set_plugin_data.assert_called_with(
             "__app_config__", "skills_panel_mode", mode, DataNamespace.PRIVATE, notify=False,
         )
@@ -69,8 +71,9 @@ def test_appearance_controls_share_menu_preferences(settings_host):
 def test_live_language_keeps_choices_and_narrow_navigation(qtbot, settings_host, code):
     """改变语言时保留选择、页面及插件独立设置，紧凑导航能切回宽屏。"""
     window = settings_host.window
-    window._action_about.trigger()
+    window._action_settings.trigger()
     dialog = window._settings_dialog
+    dialog.select_page(SettingsPage.ABOUT)
     about = dialog.stack.currentWidget()
     dialog.select_page(SettingsPage.APPEARANCE)
     page = dialog.stack.currentWidget()
@@ -80,6 +83,11 @@ def test_live_language_keeps_choices_and_narrow_navigation(qtbot, settings_host,
     qtbot.waitUntil(dialog.picker.isVisible)
     page.language.setCurrentIndex(page.language.findData(code))
     assert settings_host.languages.current_language() == code
+    assert window.menuBar().actions() == [window._menu_edit.menuAction()]
+    assert window._menu_edit.title() == tr("main_window", "menu.edit")
+    assert window._display_actions.full_screen.text() == tr("main_window", "menu.edit.full_screen")
+    assert window._display_actions.skills_visible.text() == tr("main_window", "menu.edit.show_skills_panel")
+    assert window._action_llm_settings.text() == tr("settings", "providers")
     assert window._action_settings.text() == tr("settings", "menu")
     assert dialog.windowTitle() == tr("settings", "title")
     assert page.heading.text() == tr("settings", "appearance")
@@ -105,7 +113,7 @@ def test_manual_actions_are_scoped_to_settings(settings_host, mocker):
     dialog.stack.currentWidget().fonts.click()
     fonts.assert_called_once_with(dialog)
     fonts.return_value.exec.assert_called_once_with()
-    window._action_about.trigger()
+    dialog.select_page(SettingsPage.ABOUT)
     about = dialog.stack.currentWidget()
     assert about.version.text() == get_instructionx_version_display()
     about.components_button.click()
@@ -120,7 +128,8 @@ def test_manual_actions_are_scoped_to_settings(settings_host, mocker):
 def test_license_uses_local_files_and_reports_failure(settings_host, mocker, tmp_path):
     """框架许可证完整显示；缺失时给出可见提示且不影响手动更新入口。"""
     window = settings_host.window
-    window._action_about.trigger()
+    window._action_settings.trigger()
+    window._settings_dialog.select_page(SettingsPage.ABOUT)
     about = window._settings_dialog.stack.currentWidget()
     mocker.patch("ui.settings.about.QDialog.exec", return_value=0)
     about.license_button.click()

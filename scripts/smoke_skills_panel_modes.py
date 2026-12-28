@@ -13,11 +13,13 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLa
 
 from core.plugin.plugin_groups import PluginGroup
 from ui.main_window import InstructionXMainWindow
+from ui.settings.appearance import AppearancePage
 from ui.skills_panel.panel import SkillsPanel
 from ui.skills_panel.plugin_group_widget import PluginGroupWidget
 from ui.skills_panel.scroll_navigation import SkillsScrollNavigator
 from ui.skills_panel.skill_button import SkillButton
 from InstructionX_UIKit import T
+from InstructionX_UIKit.components import SegmentedControl
 from ui.uikit_theme import apply_uikit_theme
 
 
@@ -34,6 +36,8 @@ PILL_VERTICAL_MARGIN = 2
 RELAXED_PANEL_MIN_HEIGHT = 125
 RELAXED_PANEL_MAX_HEIGHT = 135
 INTEGRATED_PLUGIN_COUNT = 30
+COMPACT_INDEX = 0
+RELAXED_INDEX = 1
 
 
 def check_button() -> None:
@@ -271,7 +275,8 @@ def check_default_compact() -> None:
     panel.close()
     window = _create_menu_window()
     assert window._skills_panel_mode == "compact", "主窗口未默认紧凑"
-    assert not window._action_skills_mode.isCheckable()
+    assert _open_density(window).current() == COMPACT_INDEX
+    window._settings_dialog.reject()
     window.deleteLater()
 
 
@@ -357,26 +362,39 @@ def _check_mode_persistence() -> None:
         owner._logger.warning.assert_called_once()
 
 
+def _open_density(window: InstructionXMainWindow) -> SegmentedControl:
+    """从实际菜单进入界面设置，返回技能面板的分段选择控件。"""
+    window._action_settings.trigger()
+    dialog = window._settings_dialog
+    assert dialog.isVisible()
+    page = dialog.stack.currentWidget()
+    assert isinstance(page, AppearancePage)
+    return page.density
+
+
 def check_menu() -> None:
-    """验证编辑菜单位置、切换动作和模式持久化。"""
+    """验证精简后的菜单、设置页切换密度和模式持久化。"""
     window = _create_menu_window()
-    assert hasattr(window, "_action_skills_mode"), "缺少技能区模式菜单动作"
-    actions = window._menu_edit.actions()
-    action = window._action_skills_mode
-    mode_index = actions.index(action)
-    assert actions[mode_index - 1] is window._menu_theme_action
-    assert actions[mode_index + 1] is window._action_language
-    assert action not in window.menuBar().actions()
-    assert not action.isCheckable()
+    assert window.menuBar().actions() == [window._menu_edit.menuAction()]
+    actions = [item for item in window._menu_edit.actions() if not item.isSeparator()]
+    assert actions == [
+        window._action_plugin_manage, window._action_github_keys, window._action_github_install,
+        window._display_actions.full_screen, window._display_actions.skills_visible,
+        window._action_settings,
+    ]
+    assert not window._action_settings.isCheckable()
+    density = _open_density(window)
+    assert density.current() == COMPACT_INDEX
     assert window._skills_panel_mode == "compact"
     with patch.object(window, "_save_skills_panel_mode") as save:
-        action.trigger()
+        density.set_current(RELAXED_INDEX, animate=False)
         window.skills_panel.set_display_mode.assert_called_once_with("relaxed")
         assert window._skills_panel_mode == "relaxed"
-        action.trigger()
+        density.set_current(COMPACT_INDEX, animate=False)
         window.skills_panel.set_display_mode.assert_called_with("compact")
         assert window._skills_panel_mode == "compact"
         assert save.call_count == 2
+    window._settings_dialog.reject()
     window.deleteLater()
     _check_mode_persistence()
 
@@ -449,12 +467,14 @@ def _exercise_integrated_window(window, plugins) -> None:
     QApplication.processEvents()
     panel = window.skills_panel
     assert panel.display_mode == "compact"
-    window._action_skills_mode.trigger()
+    density = _open_density(window)
+    density.set_current(RELAXED_INDEX, animate=False)
     QApplication.processEvents()
     assert panel.display_mode == "relaxed"
     relaxed_height = panel.height()
     relaxed_work_height = window.work_area.get_widget().height()
-    window._action_skills_mode.trigger()
+    density.set_current(COMPACT_INDEX, animate=False)
+    window._settings_dialog.reject()
     QApplication.processEvents()
     assert panel.display_mode == "compact"
     assert panel.height() < relaxed_height
@@ -497,7 +517,8 @@ def check_integrated_window() -> None:
         restored.show()
         QApplication.processEvents()
         assert restored.skills_panel.display_mode == "compact"
-        assert not restored._action_skills_mode.isCheckable()
+        assert _open_density(restored).current() == COMPACT_INDEX
+        restored._settings_dialog.reject()
         restored.hide()
         restored.deleteLater()
         QApplication.processEvents()

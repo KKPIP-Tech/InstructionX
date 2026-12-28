@@ -72,13 +72,26 @@ def _assert_plugin_intact(host):
     host.window.plugin_manager.reload_plugins.assert_not_called()
 
 
+def _choose_relaxed_mode(qtbot, host):
+    """在界面设置切换为宽松，确认关闭后输入焦点回到原窗口。"""
+    window = host.window
+    window._action_settings.trigger()
+    dialog = window._settings_dialog
+    qtbot.waitUntil(lambda: QApplication.activeWindow() is dialog)
+    dialog.stack.currentWidget().density.set_current(1, animate=False)
+    assert window.skills_panel.display_mode == "relaxed"
+    dialog.reject()
+    qtbot.waitUntil(window.isActiveWindow)
+    qtbot.waitUntil(host.editor.hasFocus)
+
+
 @pytest.mark.parametrize("mode", ["compact", "relaxed"])
 def test_f12_releases_panel_space_and_restores_input(qtbot, host, mode):
     """两种模式都收回整个面板和控件间距，恢复时不替换页面或写偏好。"""
     window = host.window
     panel = window.skills_panel
     if panel.display_mode != mode:
-        window._action_skills_mode.trigger()
+        _choose_relaxed_mode(qtbot, host)
     area = window.work_area.get_widget()
     qtbot.waitUntil(lambda: area.y() > panel.geometry().bottom())
     original = area.geometry()
@@ -108,7 +121,7 @@ def test_f12_menu_tracks_visibility_across_refresh(qtbot, host):
     qtbot.keyClick(host.editor, _PANEL)
     assert not action.isChecked()
     window._retranslate_ui()
-    window._action_skills_mode.trigger()
+    _choose_relaxed_mode(qtbot, host)
     assert window.skills_panel.isHidden() and not action.isChecked()
     action.trigger()
     qtbot.waitUntil(window.skills_panel.isVisible)

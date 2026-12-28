@@ -206,7 +206,7 @@ family = font_manager.resolve_family("得意黑", fallbacks=["Microsoft YaHei"])
 
 ## 8. 字体管理对话框
 
-框架提供图形化管理入口 `FontManagerDialog`（`ui/dialog/font_manager_dialog.py`，主窗口「编辑 → 字体管理...」打开）：
+框架提供图形化管理入口 `FontManagerDialog`（`ui/dialog/font_manager_dialog.py`，通过「编辑 → 设置 → 界面设置 → 管理字体」打开）：
 
 - 左栏（280px）：搜索框 + 字体列表，分「已安装字体」「内置字体（只读）」和「系统字体」。内置组按当前应用的实际注册 ID 识别，系统组排除内置组的名称。用户安装的同名字体仍由其独立记录管理。
 - 右栏：示例文本编辑 + 字号调节（8-72，默认 24）+ 实时预览卡片 + 解析结果提示（回退时显示「字体 X 不可用，已回退到系统字体：Y」）；

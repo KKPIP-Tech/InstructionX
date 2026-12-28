@@ -48,7 +48,7 @@ class UpdateDialog(QDialog):
         task_manager: Optional[BackgroundTaskManager] = None,
         launcher: Optional[FrameworkUpdateLauncher] = None,
     ) -> None:
-        """构建弹窗并启动一次检查；构造本对象即代表用户已点击菜单。"""
+        """用户在设置的关于页点击检查更新后，创建弹窗并启动一次检查。"""
         super().__init__(parent)
         self._checker = checker or FrameworkUpdateChecker()
         self._task_manager = task_manager or BackgroundTaskManager()

@@ -49,7 +49,7 @@ graph TB
     Content --> WA
 ```
 
-> **注意**：菜单栏（编辑、AI、帮助）实际嵌入在 `CustomTitleBar` 内部（通过 `set_menu_bar()` 放置在标题和窗口控制按钮之间）。macOS 主窗口保留 `WA_TranslucentBackground`；Windows 在创建原生句柄前关闭该属性，改由 DWM 提供外层圆角与阴影，避免直接 Canvas/RHI 下缩放后的点击穿透。
+> **注意**：菜单栏只显示「编辑」，嵌入在 `CustomTitleBar` 内部（通过 `set_menu_bar()` 放置在标题和窗口控制按钮之间）。macOS 主窗口保留 `WA_TranslucentBackground`；Windows 在创建原生句柄前关闭该属性，改由 DWM 提供外层圆角与阴影，避免直接 Canvas/RHI 下缩放后的点击穿透。
 
 ---
 
@@ -57,103 +57,20 @@ graph TB
 
 ### 3.1 菜单栏
 
-菜单栏包含三个菜单：**编辑**、**AI**、**帮助**。**所有菜单与菜单项的文案统一由 `_retranslate_ui()` 经 `LanguageManager.tr()` 取词设置**——初始化末尾（`__init__`）首次填充，`LanguageManager.language_changed` 信号触发整体重设。
+主窗口只保留「编辑」菜单。操作按插件管理、当前窗口显示和设置分组。
 
-```python
-def _create_menus(self) -> None:
-    # 获取原生菜单栏并移到自定义标题栏
-    menu_bar = self.menuBar()
-    menu_bar.setNativeMenuBar(False)
-    self._title_bar.set_menu_bar(menu_bar)
+| 菜单项 | 快捷键 | 作用 |
+|---|---|---|
+| 插件管理… | `Ctrl+P` | 安装、升级、卸载、分组与排序 |
+| GitHub Key 管理… |  | 管理多个 PAT，验证凭据、指定默认 Key 并查看失效状态 |
+| 从 GitHub 安装插件… |  | 通过仓库地址安装插件 |
+| 全屏 | `F11` | 切换当前窗口的全屏状态 |
+| 显示技能面板 | `F12` | 切换当前窗口的面板可见性 |
+| 设置… |  | 打开[设置窗口](settings.md)，默认显示界面设置 |
 
-    # 编辑菜单（文案由 _retranslate_ui 设置，此处只建结构）
-    self._menu_edit = menu_bar.addMenu("")
-    self._action_plugin_manage = QAction(self)
-    self._action_plugin_manage.setShortcut("Ctrl+P")
-    self._action_plugin_manage.triggered.connect(self._open_plugin_management_dialog)
-    self._menu_edit.addAction(self._action_plugin_manage)
+`Ctrl+L` 可直达 Provider 设置。`_register_provider_shortcut()` 把这个动作注册到主窗口，不占用菜单位置。插件管理、全屏与显示技能面板的菜单项也分别与主窗口共用同一动作，隐藏标题栏后仍可使用快捷键。F11 和 F12 不修改下次启动的布局。
 
-    self._action_font_manage = QAction(self)
-    self._action_font_manage.triggered.connect(self._open_font_manager_dialog)
-    self._menu_edit.addAction(self._action_font_manage)
-
-    self._menu_theme_action = QAction(self)
-    self._menu_theme_action.triggered.connect(self._cycle_theme)
-    self._menu_edit.addAction(self._menu_theme_action)
-
-    # 插件区模式（位于主题切换正下方，选择持久化，不显示勾选状态）
-    self._action_skills_mode = QAction(self)
-    self._action_skills_mode.triggered.connect(self._toggle_skills_panel_mode)
-    self._menu_edit.addAction(self._action_skills_mode)
-
-    # 界面语言（打开 LanguageDialog 实时切换）
-    self._action_language = QAction(self)
-    self._action_language.triggered.connect(self._open_language_dialog)
-    self._menu_edit.addAction(self._action_language)
-
-    self._action_github_keys = QAction(self)
-    self._action_github_keys.triggered.connect(self._open_github_key_manager)
-    self._menu_edit.addAction(self._action_github_keys)
-
-    self._menu_edit.addSeparator()
-
-    self._action_github_install = QAction(self)
-    self._action_github_install.triggered.connect(self._open_github_plugin_install_dialog)
-    self._menu_edit.addAction(self._action_github_install)
-    self._display_actions.add_to_menu(self._menu_edit)
-    self._menu_edit.addSeparator()
-    self._action_settings = QAction(self)
-    self._action_settings.triggered.connect(self._open_settings)
-    self._menu_edit.addAction(self._action_settings)
-
-    # AI 菜单 - 由 _create_ai_menu 创建
-    self._create_ai_menu(menu_bar)
-
-    # 帮助菜单
-    self._menu_help = menu_bar.addMenu("")
-    self._action_check_update = QAction(self)
-    self._action_check_update.triggered.connect(self._open_update_dialog)
-    self._menu_help.addAction(self._action_check_update)
-    self._action_about = QAction(self)
-    self._action_about.triggered.connect(self._open_about_dialog)
-    self._menu_help.addAction(self._action_about)
-    self._action_license = QAction(self)
-    self._action_license.triggered.connect(self._open_license_dialog)
-    self._menu_help.addAction(self._action_license)
-
-    # 首次填充全部菜单文案（语言切换时由 language_changed 触发重设）
-    self._retranslate_ui()
-```
-
-**AI 菜单** (`_create_ai_menu`) 包含以下菜单项：
-
-**编辑菜单中的 GitHub Key 管理**：打开 `GitHubKeyManagerDialog`，支持多 PAT 命名、验证、默认 Key、删除和失效状态查看。安装对话框与插件管理工具栏也提供同一入口。
-
-```python
-def _create_ai_menu(self, menu_bar):
-    self._ai_menu = menu_bar.addMenu("")
-
-    # LLM 设置 (Ctrl+L)
-    self._action_llm_settings = QAction(self)
-    self._action_llm_settings.setShortcut("Ctrl+L")
-    self._action_llm_settings.triggered.connect(self._open_llm_settings_dialog)
-    self._ai_menu.addAction(self._action_llm_settings)
-
-    # 用量查询
-    self._action_usage = QAction(self)
-    self._action_usage.triggered.connect(self._open_usage_panel)
-    self._ai_menu.addAction(self._action_usage)
-```
-
-`language_changed` 信号接线（位于 `_setup_tray()` 之后）：
-
-```python
-get_language_manager().language_changed.connect(self._retranslate_ui)
-```
-
-点击 **LLM 设置...** 调用 `_open_llm_settings_dialog()`，直达[设置窗口](settings.md)中的 Provider 设置页。也可使用 Ctrl+L。
-
-点击 **用量查询** 调用 `_open_usage_panel()`，直接进入设置中的 AI 用量查询页，查看请求量、Token 用量、缓存命中率和耗时。
+`_create_menus()` 将 `QMenuBar` 嵌入标题栏，`_create_edit_menu()` 创建上述分组。`_retranslate_ui()` 在初始化和收到 `LanguageManager.language_changed` 时更新文案，保持快捷键和勾选状态。
 
 ### 3.2 自定义标题栏 (CustomTitleBar)
 
@@ -171,40 +88,9 @@ get_language_manager().language_changed.connect(self._retranslate_ui)
 
 ### 3.3 主题切换
 
-主窗口支持浅色/深色/跟随系统三种主题模式，通过 **编辑 > 切换主题** 菜单切换。
+在「编辑 → 设置 → 界面设置」直接选择跟随系统、浅色或深色。主窗口收到 `theme_selected` 后通过 `_set_theme()` 应用主题，并将偏好保存到 DataProvider 的 `__app_config__/theme`。下次启动由 `_load_saved_theme()` 恢复。
 
-`main.py` 在构造窗口和插件前设置应用主题并调用 `install_uikit_language()`。菜单和存储使用 `requested_theme_mode()`，跟随系统时保持 `auto`。自绘控件通过 `current_theme_mode()` 获取实际亮暗值。Qt 外观变化时由 UIKit 更新样式，宿主恢复附录。
-
-**主题循环**: 浅色 → 深色 → 跟随系统 → 浅色
-
-```python
-# 主题映射
-self._theme_map = {'light': 'dark', 'dark': 'auto', 'auto': 'light'}
-```
-
-**主题持久化**: 用户选择的主题自动保存到 DataProvider 的 `__app_config__` 插件中，键名为 `theme`。下次启动时自动应用保存的主题。
-
-**实现方法**:
-- `_load_saved_theme()`: 启动时从 DataProvider 加载保存的主题
-- `_cycle_theme()`: 循环切换主题（light → dark → auto），调用 `apply_uikit_theme()` 并保存
-- `_save_theme(theme)`: 保存主题到 DataProvider
-- `_update_theme_action_text()`: 更新菜单项文字，显示当前主题
-- `_update_container_style()`: 重新应用容器圆角样式（切换主题或窗口状态时调用）
-
-**主题应用**（UIKit 全局主题，详见 [UIKit 主题系统](../utils/uikit-theme.md)）:
-```python
-from ui.uikit_theme import apply_uikit_theme
-
-# 设置主题
-apply_uikit_theme(QApplication.instance(), theme)
-```
-
-**菜单显示**:
-```
-切换主题 (浅色)      # 当前是浅色
-切换主题 (深色)      # 当前是深色
-切换主题 (跟随系统)   # 当前是跟随系统
-```
+`requested_theme_mode()` 反映用户选择，跟随系统时保持 `auto`。`current_theme_mode()` 返回当前实际生效的亮暗值。系统或插件切换配色时，`_on_theme_changed()` 更新容器样式，保留已保存的偏好。详见 [UIKit 主题系统](../utils/uikit-theme.md)。
 
 ### 3.4 技能面板 (SkillsPanel)
 
@@ -215,7 +101,7 @@ apply_uikit_theme(QApplication.instance(), theme)
 - **紧凑模式**: Pill 切换按钮右侧直接嵌入仅图标的插件滚动行，不显示计数器、滚动指示条、面板或分组展开区外轮廓（保留 `color.bg.subtle` 底色，边框为 `border: none` 且 ScrollArea 为 `QFrame.Shape.NoFrame`）；普通插件、分组及导航按钮均与 Pill 切换按钮实际等高，开启插件使用主色背景，面板高度另含既有容器边距。
 - **溢出导航**: 仅当前页溢出时显示左右箭头，使用 UIKit Iconoir，按可视页滚动并在边界禁用。
 - **页面**: `QStackedWidget` + 自定义 Pill 按钮，包含官方（`plugin/`）和第三方（`custom_plugin/`）两个标签页；每个标签页内部为 `QScrollArea` + 横向 `QHBoxLayout`。
-- **模式入口**: 「编辑 → 切换主题」正下方；新安装或无保存配置时默认紧凑。PRIVATE 键 `skills_panel_mode` 保存 `relaxed` / `compact`，重启恢复，非法值或读取失败回退紧凑。
+- 在「编辑 → 设置 → 界面设置 → 技能面板」选择紧凑或宽松。PRIVATE 键 `skills_panel_mode` 保存 `compact` 或 `relaxed`，重启时恢复。未设置、值非法或读取失败时默认紧凑。
 - **通信**: 通过 `skill_clicked` 信号与主窗口通信；模式切换保留当前 Tab、激活插件、分组展开状态和各页滚动位置。
 
 ```mermaid
@@ -247,7 +133,7 @@ graph TB
 ### 3.6 用量查询面板 (UsagePanel)
 
 - **文件位置**: `ui/usage_panel/` 包（`panel.py` 组装与数据编排，`kpi_card.py` KPI 卡片，`trend_chart.py` 趋势面板，`history_table.py` 历史面板，`formatting.py` 格式化工具）
-- **打开方式** 通过 **AI > 用量查询** 或 **编辑 > 设置 > AI 用量查询** 进入同一页面。首次进入时读取本地用量记录，在设置分类之间切换时保留筛选、趋势指标和明细页码。
+- 通过 **编辑 → 设置 → AI 用量查询** 打开。首次进入时读取本地用量记录，在设置分类之间切换时保留筛选、趋势指标和明细页码。
 - **布局**: 整体内容置于 `QScrollArea` 垂直滚动区内；KPI 卡片为固定高度（92px）；趋势面板高度按热力图内容自适应（单元格边长 = 可用宽度 / 周数，上限 28px，范围切换与窗口宽度变化时同步调整）；历史面板高度随当前页行数自适应（行高 27px，保证整页记录完整显示）；窗口缩小时页面整体上下滚动，各区块高度不变
 - **功能**: 提供 Token 用量统计、趋势图表和明细查询
 - **渲染后端** 趋势图控件在构造期创建绘制视口，真实窗口默认使用 `QCanvasPainterWidget + QRhi` 直接绘制。显式 `UIKIT_CHART_BACKEND=rhi` 可回退到完整快照，offscreen/raster 使用软件参考。设置窗口在首次显示前匹配 RHI Surface，按需挂载图表。
@@ -431,15 +317,15 @@ cursor_map = {
 
 #### 检查更新对话框
 
-从 **帮助 > 检查更新...** 或 **设置 > 关于 > 检查更新** 手动打开，完整列出 GitHub Release（含 Pre-release），按发布时间倒序排列并标记当前版本。只有用户选择更高版本并点击「更新到所选版本」后，才启动原生 Setup。主窗口收到 `update_started` 后通过 `QTimer.singleShot(0, ...)` 延迟静默退出，不自动重启。详见 [对话框组件](dialogs.md)。
+从 **编辑 → 设置 → 关于 → 检查更新** 手动打开，完整列出 GitHub Release（含 Pre-release），按发布时间倒序排列并标记当前版本。只有用户选择更高版本并点击「更新到所选版本」后，才启动原生 Setup。主窗口收到 `update_started` 后通过 `QTimer.singleShot(0, ...)` 延迟静默退出，不自动重启。详见 [对话框组件](dialogs.md)。
 
 #### 关于页
 
-**帮助 > 关于** 直达设置的关于页，显示应用标识、名称、`core/version.py` 提供的版本、版权、MiSans 署名和许可摘要。点击「框架许可证」可在本地阅读根目录 `LICENSE`。
+**编辑 → 设置 → 关于** 显示应用标识、名称、`core/version.py` 提供的版本、版权、MiSans 署名和许可摘要。点击「框架许可证」可在本地阅读根目录 `LICENSE`。
 
 #### 组件许可对话框
 
-通过 **帮助 > 组件许可** 或设置的关于页打开，展示 UIKit、MiSans 等内置资源和第三方依赖的许可证详情。
+通过 **编辑 → 设置 → 关于 → 组件许可** 打开，展示 UIKit、MiSans 等内置资源和第三方依赖的许可证详情。
 
 ```python
 # 文件顶部导入：from ui.dialog.license_dialog import LicenseDialog
@@ -453,7 +339,7 @@ def _open_license_dialog(self):
 
 #### 字体管理对话框
 
-通过 **编辑 > 字体管理...** 或 **设置 > 界面设置 > 管理字体** 打开，提供字体安装/卸载、已安装、内置与系统字体浏览、实时预览与回退提示（底层为 `core/font` 的 `FontManager`，详见 [对话框组件](dialogs.md)）。
+通过 **编辑 → 设置 → 界面设置 → 管理字体** 打开，提供字体安装/卸载、已安装、内置与系统字体浏览、实时预览与回退提示（底层为 `core/font` 的 `FontManager`，详见 [对话框组件](dialogs.md)）。
 
 ```python
 # 文件顶部导入：from ui.dialog.font_manager_dialog import FontManagerDialog
@@ -473,7 +359,7 @@ def _open_font_manager_dialog(self):
 
 #### 用量查询面板
 
-`_open_usage_panel()` 调用 `_show_settings(SettingsPage.USAGE)`。设置窗口以 `embedded=True` 构造 `UsagePanel`，直接使用面板内的纵向滚动区。摘要按正文宽度排成六列、三列或两列，窄屏时日期和筛选分行。明细表可以横向滚动。
+选择「AI 用量查询」后，`SettingsDialog.select_page(SettingsPage.USAGE)` 切换到用量页。设置窗口以 `embedded=True` 构造 `UsagePanel`，直接使用面板内的纵向滚动区。摘要按正文宽度排成六列、三列或两列，窄屏时日期和筛选分行。明细表可以横向滚动。
 
 六张摘要卡汇总所选时段的全部请求。提供商、模型、对话 ID 筛选只作用于趋势和明细。无匹配时保留原选择并提示无记录，查询失败时提示错误，翻页失败仍停在原页。
 

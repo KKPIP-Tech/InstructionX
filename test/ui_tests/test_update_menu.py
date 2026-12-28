@@ -1,12 +1,13 @@
-"""帮助菜单手动检查更新入口测试。"""
+"""编辑菜单进入设置后手动检查更新的入口测试。"""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
+
+from ui.main_window import InstructionXMainWindow
+from ui.settings import SettingsPage
 
 
 def _window(qtbot):
     """创建不加载插件、不构造真实工作区的主窗口。"""
-    from ui.main_window import InstructionXMainWindow
-
     with patch.object(InstructionXMainWindow, "_load_saved_theme"), \
             patch.object(InstructionXMainWindow, "_create_main_layout"):
         window = InstructionXMainWindow()
@@ -15,22 +16,27 @@ def _window(qtbot):
 
 
 class TestUpdateMenu:
-    """验证只有用户点击帮助菜单后才创建检查对话框。"""
+    """验证只有用户主动点击检查更新后才创建检查对话框。"""
 
     def test_menu_click_opens_update_dialog(self, mocker, qtbot):
-        """主窗口构造不得检查，点击菜单才创建并执行弹窗。"""
+        """主窗口、设置及关于页均不自动检查，点击按钮后才创建并执行弹窗。"""
         dialog_class = mocker.patch("ui.main_window.UpdateDialog")
         dialog = dialog_class.return_value
         window = _window(qtbot)
 
         dialog_class.assert_not_called()
-        assert window._action_check_update.text()
-
-        window._action_check_update.trigger()
-
-        dialog_class.assert_called_once_with(window)
+        window._action_settings.trigger()
+        settings = window._settings_dialog
+        dialog_class.assert_not_called()
+        settings.select_page(SettingsPage.ABOUT)
+        button = settings.stack.currentWidget().update_button
+        assert button.text()
+        dialog_class.assert_not_called()
+        button.click()
+        dialog_class.assert_called_once_with(settings)
         dialog.exec.assert_called_once_with()
         dialog.deleteLater.assert_called_once_with()
+        settings.reject()
 
     def test_update_started_defers_application_quit(self, mocker, qtbot):
         """外部向导启动后才调度静默退出，避免重入弹窗。"""

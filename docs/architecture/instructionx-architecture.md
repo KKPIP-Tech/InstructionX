@@ -545,8 +545,8 @@ Note over PLUGIN,EXT: 路径二：外部 MCP Client → 插件方法（调用）
 - **关键 API**：
   - `_create_main_layout()` — 创建技能面板和工作区
   - `_on_skill_clicked(plugin)` — 处理技能按钮点击事件
-  - `_cycle_theme()` — 循环切换主题（light → dark → auto）
-  - `_open_llm_settings_dialog()` / `_open_usage_panel()`
+  - `_set_theme(mode)` — 应用并保存界面设置中的主题选择
+  - `_show_settings(category)` — 编辑菜单打开界面设置，`Ctrl+L` 直达 Provider 设置
   - `closeEvent(event)` — 关闭确认编排（见 [系统托盘](../ui/system-tray.md)）
 - **模块关系**：
   - ⬅️ **我依赖**：`PluginManager`、`DataProvider`、`ui/uikit_theme`（apply_uikit_theme / T()）、`SkillsPanel`、`WorkArea`、`CustomTitleBar`
@@ -625,7 +625,7 @@ graph LR
 ```
 
 - **设计令牌**：`tokens.py` 定义 LIGHT / DARK 两套令牌（颜色 / 字号 / 间距 / 圆角 / 阴影 / 动画），运行时经 `T()` 取当前主题值；亮/暗双主题完全由令牌参数化
-- **主题切换**通过 `apply_uikit_theme(app, theme)` 传入 light、dark 或 auto，auto 映射到 UIKit `system` 并跟随 Qt 系统配色。`requested_theme_mode()` 返回菜单偏好，`current_theme_mode()` 返回生效的亮色或暗色。宿主监听换肤并重新附加兼容样式。主题偏好保存在 DataProvider `__app_config__/theme`。
+- **主题切换**通过 `apply_uikit_theme(app, theme)` 传入 light、dark 或 auto，auto 映射到 UIKit `system` 并跟随 Qt 系统配色。`requested_theme_mode()` 返回用户选择的主题偏好，`current_theme_mode()` 返回生效的亮色或暗色。宿主监听换肤并重新附加兼容样式。主题偏好保存在 DataProvider `__app_config__/theme`。
 - **排除区兼容附录**：`_build_compat_qss()` 为 CustomTitleBar / SkillsPanel / WorkArea 占位标签保留原选择器结构与尺寸，颜色实时取 `T()` 令牌（详见 [UIKit 主题系统](../utils/uikit-theme.md)）
 
 ---
@@ -651,7 +651,7 @@ graph LR
 | **BackgroundTaskManager** | 任务执行引擎 | `register_async_task()`, `register_scheduled_task_factory()` | `TaskStorage`, `SchedulerCallback`, `LoggerManager` | 所有插件 |
 | **TaskStorage** | 任务 JSON 持久化 | `save_task()`, `get_scheduled_tasks_by_plugin()` | `LoggerManager` | `BackgroundTaskManager` |
 | **DataProvider** | 数据持久化 + Pub/Sub | `get_plugin_data()`, `subscribe()`, `publish()` | `LoggerManager` | 所有插件 |
-| **InstructionXMainWindow** | 主窗口 + 插件协调 | `_on_skill_clicked()`, `_cycle_theme()` | `PluginManager`, `DataProvider`, `ui/uikit_theme` | `main.py` |
+| **InstructionXMainWindow** | 主窗口 + 插件协调 | `_on_skill_clicked()`, `_show_settings()`, `_set_theme()` | `PluginManager`, `DataProvider`, `ui/uikit_theme` | `main.py` |
 | **SkillsPanel** | 技能按钮管理 | `load_skills_from_manager()`, `clear_active_state()` | `PluginManager`, `SkillButton` | `InstructionXMainWindow` |
 | **WorkArea** | 插件界面显示区 | `add_widget()`, `clear_keep_highlight()` | 无 | `InstructionXMainWindow` |
 | **UIKit 主题（uikit_theme + InstructionX_UIKit）** | 全局主题系统 | `apply_uikit_theme()`, `T()`, `ThemeManager.set_mode()` | `tokens.py`（LIGHT/DARK 令牌）, `build_qss` | `main.py`, `InstructionXMainWindow`, 全部对话框 |

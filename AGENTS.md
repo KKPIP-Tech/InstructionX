@@ -10,7 +10,7 @@
 
 - 插件热加载 / 热卸载，GitHub 插件一键安装
 - 原生 Setup（Rust + Ratatui，Windows/macOS/Linux）：四语言偏好、系统总览、安装/修复/升级、环境与插件管理、无窗口快捷方式；后台操作、Activity 步骤/结果反馈与 `logs/tui_setup.log` 持久日志
-- 手动检查框架更新（帮助菜单或设置的关于页触发，完整 GitHub Release 时间线含 Pre-release、当前版本定位、用户确认后按 Tag 升级；不自动检查）
+- 手动检查框架更新（「编辑 → 设置 → 关于」触发，完整 GitHub Release 时间线含 Pre-release、当前版本定位、用户确认后按 Tag 升级；不自动检查）
 - 多厂商 LLM 集成（MiniMax、SiliconFlow、智谱 GLM、Ollama、OpenAI 兼容接口等），多会话管理、工具调用自动化（ToolCallExecutor）、多模态、用量统计
 - MCP 协议双向支持（内置 MCP Server 暴露插件 API；MCP Client 连接外部 MCP Server）
 - SQLite WAL 数据持久化层（DataProvider）、后台任务系统（BackgroundTaskManager）
@@ -383,6 +383,8 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
+                            # 主菜单只保留「编辑」，包含插件管理、GitHub Key 管理、
+                            # 从 GitHub 安装插件、全屏、显示技能面板、设置。Ctrl+P 和 Ctrl+L 在全屏时仍有效
   dialog_geometry.py        # 设置及相关子窗口的初始客户区尺寸，按父窗口所在屏幕收缩
   settings/                 # 编辑 → 设置，按需加载界面、Provider、AI 用量查询、启动、关于五页
     providers/              # Ctrl+L 直达，逐实例草稿显式保存，地址或密钥变化丢弃旧请求，详见 docs/ui/settings.md
@@ -410,7 +412,7 @@ ui/                         # 界面层
                             #   保留主题底色且无黑框（border: none，ScrollArea 为 QFrame.Shape.NoFrame）、
                             #   分组展开区无外轮廓、统一行高、
                             #   开启插件主色背景、隐藏滚动条、
-                            #   溢出时 UIKit 左右箭头；编辑菜单在主题切换下
+                            #   溢出时 UIKit 左右箭头；在「设置 → 界面设置」中
                             #   切换并通过 skills_panel_mode 持久化；plugin_group_widget.py 分组折叠控件：
                             #   文件夹形式收起、点击行内向右展开、展开区区分背景；
                             #   scroll_navigation.py 负责溢出检测、分页滚动与边界禁用）
@@ -438,11 +440,10 @@ ui/                         # 界面层
     local_package_install_dialog.py  # 本地插件包安装对话框：选 zip → 自动识别
                                  #   单插件/插件集（任意层嵌套）→ 勾选后一次装完；
                                  #   target_scope 决定新插件的目标目录（官方/第三方）
-    language_dialog.py        # 界面语言选择对话框（编辑菜单「语言」打开，
-                              #   选中即 LanguageManager.set_language 实时切换）
+    language_dialog.py        # 可独立调用的界面语言对话框，主窗口通过界面设置中的下拉框切换语言
     plugin_language_dialog.py # 插件语言选择对话框（「跟随框架（默认）」+ 插件实际提供的语言，
                               #   经 set_plugin_language 持久化每插件语言覆盖）
-    llm_settings/           # 保留独立的 LLM 设置对话框及其自动保存行为，主菜单改走 settings/providers/
+    llm_settings/           # 保留独立的 LLM 设置对话框及其自动保存行为，主窗口通过设置页及 Ctrl+L 进入 settings/providers/
                             #   dialog 主壳 + provider_list_panel/provider_detail_panel/
                             #   model_section/provider_editor_dialog/model_edit_dialog/
                             #   health_check_dialog/snapshot_checks/sync_models_dialog + workers/theme/icons/widgets/

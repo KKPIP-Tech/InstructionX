@@ -29,10 +29,17 @@ def usage_store(tmp_path, mocker):
     return mocker.patch("ui.usage_panel.panel.get_usage_record_store", return_value=store)
 
 
+def _navigate_to_usage(window):
+    """通过设置入口和分类按钮打开用量查询。"""
+    window._action_settings.trigger()
+    dialog = window._settings_dialog
+    dialog.buttons.button(dialog.picker.findData(SettingsPage.USAGE)).click()
+    return dialog.stack.currentWidget()
+
+
 def _open(window, qtbot):
-    """从旧菜单路径打开并等候实际查询完成。"""
-    window._action_usage.trigger()
-    panel = window._settings_dialog.stack.currentWidget()
+    """等候实际查询完成再读取用量面板。"""
+    panel = _navigate_to_usage(window)
     assert isinstance(panel, UsagePanel)
     qtbot.waitUntil(lambda: panel._total_count == PAGE_SIZE + 2)
     return panel
@@ -108,8 +115,7 @@ def test_store_unavailable_then_retry(settings_host, qtbot, usage_store, mocker)
     alert = mocker.patch("ui.usage_panel.panel.Message.warning")
     usage_store.side_effect = [OSError("暂时不可用"), usage_store.return_value]
     window = settings_host.window
-    window._action_usage.trigger()
-    panel = window._settings_dialog.stack.currentWidget()
+    panel = _navigate_to_usage(window)
     qtbot.waitUntil(lambda: alert.call_count == 1)
     assert not panel._history_panel._empty.isVisible()
     panel._history_panel._refresh_btn.click()

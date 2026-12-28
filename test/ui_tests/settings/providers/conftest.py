@@ -63,7 +63,7 @@ def seeded(providers):
 
 @pytest.fixture
 def opened(seeded, qtbot):
-    """通过实际 AI 菜单动作进入 Provider 列表。"""
+    """通过主窗口的 Ctrl+L 动作进入 Provider 列表。"""
     seeded.window._action_llm_settings.trigger()
     dialog = seeded.window._settings_dialog
     qtbot.waitUntil(dialog.isVisible)

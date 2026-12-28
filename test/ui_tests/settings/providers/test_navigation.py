@@ -33,6 +33,37 @@ def test_five_categories_share_one_window_and_lazy_provider_page(providers):
     assert LLMProvider._instance is None
 
 
+@pytest.mark.parametrize("fullscreen", [False, True])
+def test_window_shortcuts_open_only_the_requested_page(providers, qtbot, qapp, mocker, fullscreen):
+    """普通窗口和隐藏标题栏的全屏窗口都响应一次 Ctrl+P、Ctrl+L。"""
+    window = providers.window
+    manage = mocker.patch("ui.main_window.PluginManagementDialog")
+    window.show()
+    window.raise_()
+    window.activateWindow()
+    # Windows 在首帧显示前就可能报告 isActiveWindow，此时 Qt 还没有快捷键接收窗口。
+    qtbot.waitUntil(lambda: qapp.activeWindow() is window and window.windowHandle().isExposed())
+    if fullscreen:
+        qtbot.keyClick(window, Qt.Key.Key_F11)
+        qtbot.waitUntil(window.isFullScreen)
+    assert window.menuBar().isVisible() == (not fullscreen)
+    qtbot.keyClick(window, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    manage.assert_called_once_with(window.plugin_manager, window)
+    manage.return_value.exec.assert_called_once_with()
+    assert window._settings_dialog is None
+    with qtbot.waitSignal(window._action_llm_settings.triggered):
+        qtbot.keyClick(window, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+    dialog = window._settings_dialog
+    qtbot.waitUntil(lambda: qapp.activeWindow() is dialog and dialog.windowHandle().isExposed())
+    assert dialog.stack.currentWidget() is dialog._pages[SettingsPage.PROVIDERS]
+    assert dialog.stack.count() == 1
+    assert window.isFullScreen() == fullscreen
+    providers.request.assert_not_called()
+    qtbot.keyClick(dialog, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    manage.return_value.exec.assert_called_once_with()
+    dialog.reject()
+
+
 def test_search_keeps_order_and_filters_by_model_and_name(opened, qtbot):
     """搜索仅命中公开名称、预设或模型字段，凭据和内部地址不参与检索。"""
     page = opened.page

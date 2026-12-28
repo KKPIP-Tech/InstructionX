@@ -21,7 +21,7 @@
 
 | 测试文件 | 测试用例数 | 主要覆盖 |
 |---------|-----------|---------|
-| `test_main_window.py` | 10 | `InstructionXMainWindow` 菜单方法、主布局装配、主题循环与保存、技能点击、缩放方向 |
+| `test_main_window.py` | 10 | `InstructionXMainWindow` 菜单分组与动作、主布局装配、主题选择与保存、技能点击、缩放方向 |
 | `test_skills_panel.py` | 10 | `SkillsPanel` 技能按钮装载、分组控件渲染、点击信号、激活态、页签切换 |
 | `test_skills_panel_i18n.py` | 6 | 技能面板插件名跟随界面语言：按钮重建、激活态与展开状态保持、名称未变时不重建 |
 | `test_plugin_management_move.py` | 9 | 插件管理对话框「移至官方/第三方插件」按钮文案与移动、安装本地插件包的目标范围跟随当前 Tab |
@@ -39,7 +39,7 @@
 
 | 测试文件 | 测试类 | 用例数 | 覆盖的组件 |
 |---------|-------|-------|------------|
-| `test_main_window.py` | （模块级测试） | 10 | `InstructionXMainWindow`：`_create_menus()`、`_create_main_layout()`、`_cycle_theme()`、`_on_skill_clicked()`、`_get_resize_direction()` |
+| `test_main_window.py` | （模块级测试） | 10 | `InstructionXMainWindow` 的 `_create_menus()`、`_create_main_layout()`、`_set_theme()`、`_on_skill_clicked()`、`_get_resize_direction()` |
 | `test_skills_panel.py` | （模块级测试） | 10 | `SkillsPanel`、`SkillButton`、`PluginGroupWidget` |
 | `test_skills_panel_i18n.py` | `TestLocalizedPluginNameFollows` | 3 | 多语言插件名变化后按钮重建、激活态与分组展开状态保持 |
 | `test_skills_panel_i18n.py` | `TestStaticPluginNameUntouched` | 3 | 插件名未变化时不重建、无管理器时空操作 |
@@ -85,7 +85,7 @@
 ### 2.2 测试数据
 
 - 主题状态使用 `'auto'`、`'light'`、`'dark'`
-- 菜单项使用中文名称（编辑、用户中心、AI、帮助）
+- 主窗口只有「编辑」菜单。菜单文案随语言切换，快捷键按动作验证。
 - 技能面板使用 `MagicMock` 插件对象（`plugin_name` / `skill_icon` / `skill_description`）
 - LLM 设置测试经 `mock_config_factory` 构造 Mock 实例配置，`usage_panel` 渲染测试使用模运算构造的每日聚合序列
 
@@ -168,16 +168,18 @@ _make_panel(qtbot, ...)          # 各 llm_settings / usage_panel 测试内构�
 
 | 用例函数名 | 说明 |
 |-----------|------|
-| `test_create_menus_creates_expected_menus` | `_create_menus()` 及菜单相关辅助方法存在（编辑 / 用户中心 / AI / 帮助菜单） |
+| `test_create_menus_creates_expected_menus` | 编辑菜单仅保留插件管理、GitHub Key 管理、GitHub 安装、全屏、显示技能面板及设置。Ctrl+L 单独绑定在主窗口 |
 | `test_create_main_layout_instantiates_components` | `_create_main_layout()` 装配 `plugin_manager`、`skills_panel`、`work_area` |
-| `test_cycle_theme_cycles_all_states` | `_cycle_theme()` 按 auto → light → dark → auto 循环 |
-| `test_theme_change_saved_via_dataprovider` | `_cycle_theme()` 调用 `_save_theme()`，主题经 DataProvider 保存 |
+| `test_settings_selects_all_theme_states` | 在界面设置中依次选择浅色、深色与跟随系统，验证各次应用的主题 |
+| `test_theme_change_saved_via_dataprovider` | 界面设置变更后调用一次 `_save_theme()`，主题经 DataProvider 保存 |
 | `test_on_skill_clicked_with_valid_widget` | `_on_skill_clicked()` 在插件 widget 有效时将其加入工作区 |
 | `test_on_skill_clicked_with_none_widget` | `_on_skill_clicked()` 在 widget 为 None 时于工作区显示错误标签 |
 | `test_get_resize_direction_top_left` | `_get_resize_direction()` 在左上边缘返回 `'top-left'` |
 | `test_get_resize_direction_bottom_right` | `_get_resize_direction()` 在右下边缘返回 `'bottom-right'` |
 | `test_get_resize_direction_center` | `_get_resize_direction()` 在中心区域返回 None |
-| `test_menu_actions_exist_and_connected` | 菜单相关动作方法存在且可调用（含 `_create_ai_menu`、`_open_about_dialog`） |
+| `test_menu_actions_exist_and_connected` | 三个插件管理相关菜单动作各自打开一次对应的对话框 |
+
+在 `settings/providers/test_navigation.py` 中通过真实按键验证普通窗口和全屏下的 Ctrl+P 与 Ctrl+L。`test_window_display.py` 覆盖 F11 和 F12 的即时切换，`test_update_menu.py` 验证进入设置的关于页不会自动检查更新。
 
 ---
 

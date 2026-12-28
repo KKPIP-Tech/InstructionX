@@ -705,7 +705,7 @@ if response.tool_calls:
 
 ### 10.2 UI 配置
 
-「编辑 → 设置… → Provider 设置」和「AI → LLM 设置...」或 Ctrl+L 使用同一个 `ProviderPage`。列表支持按实例、预设和模型检索，新增和编辑都在当前行完成。
+「编辑 → 设置 → Provider 设置」和 `Ctrl+L` 打开同一个 `ProviderPage`。列表支持按实例、预设和模型检索，新增和编辑都在当前行完成。
 
 - 预设目录包含五个原生预设与五个 OpenAI 兼容地址模板。自定义 API 继续使用 `openai-compatible` 适配器。相同预设可以创建多个独立实例。
 - `ProviderDraft` 保存前保持配置隔离。检测不写入配置，获取模型在保存时才更新缓存。逐模型检查使用确认后的独立连接，可能消耗厂商用量。

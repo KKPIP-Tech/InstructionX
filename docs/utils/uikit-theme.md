@@ -194,18 +194,7 @@ mode = current_theme_mode()  # 'light' 或 'dark'
 
 ### 4.4 主题切换与持久化
 
-主窗口菜单「编辑 → 切换主题」按 **light → dark → auto** 循环调用 `apply_uikit_theme`，选择持久化在 DataProvider 的 `__app_config__` 插件、键名 `theme`（语义与旧版不变）：
-
-```python
-# ui/main_window.py
-self._theme_map = {'light': 'dark', 'dark': 'auto', 'auto': 'light'}
-
-def _cycle_theme(self):
-    next_theme = self._theme_map.get(self._current_theme, 'auto')
-    self._current_theme = next_theme
-    apply_uikit_theme(QApplication.instance(), next_theme)
-    self._save_theme(next_theme)
-```
+在「编辑 → 设置 → 界面设置」选择跟随系统、浅色或深色，对应 `auto`、`light`、`dark`。主窗口的 `_set_theme()` 调用 `apply_uikit_theme()`，沿用 DataProvider 中的 `__app_config__/theme` 保存偏好。写入失败时，设置页会提示用户，当前主题继续生效。系统亮暗变化不会改写已保存的选择。
 
 ---
 

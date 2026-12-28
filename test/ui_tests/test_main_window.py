@@ -1,30 +1,47 @@
 """
 pytest tests for ui.main_window.InstructionXMainWindow
 """
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import MagicMock, patch, PropertyMock
-from PySide6.QtWidgets import QApplication, QLabel
-from PySide6.QtCore import QPoint, QEvent, Qt, Signal
+from PySide6.QtCore import QPoint
 from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QLabel
+
+from core.i18n import tr
+from ui import main_window
 
 
-# ---------------------------------------------------------------------------
-# Test: _create_menus() creates expected menus
-# ---------------------------------------------------------------------------
-def test_create_menus_creates_expected_menus(mocker, qtbot):
-    """_create_menus() creates 编辑, 用户中心, AI, 帮助 menus."""
-    from ui.main_window import InstructionXMainWindow
+@pytest.fixture
+def menu_window(mocker, qtbot):
+    """使用真实菜单和设置页，隔离数据、插件与托盘。"""
+    provider = mocker.patch("ui.main_window.DataProvider").return_value
+    provider.get_plugin_data.side_effect = lambda _id, key, ns, default: default
+    mocker.patch("ui.main_window.PluginManager")
+    mocker.patch("ui.main_window.TrayIconManager")
+    window = main_window.InstructionXMainWindow()
+    qtbot.addWidget(window)
+    yield window
+    if window._settings_dialog:
+        window._settings_dialog.reject()
 
-    mocker.patch('ui.main_window.SkillsPanel')
-    mocker.patch('ui.main_window.WorkArea')
-    mocker.patch('ui.main_window.DataProvider')
-    mocker.patch('ui.main_window.PluginManager')
 
-    # Directly test _create_menus logic by checking the class has the expected helper methods
-    assert hasattr(InstructionXMainWindow, '_create_menus')
-    assert hasattr(InstructionXMainWindow, '_open_plugin_management_dialog')
-    assert hasattr(InstructionXMainWindow, '_cycle_theme')
-    assert hasattr(InstructionXMainWindow, '_open_about_dialog')
+def test_create_menus_creates_expected_menus(menu_window):
+    """顶层只有编辑，三组动作依次管理插件、即时显示和统一设置。"""
+    window = menu_window
+    menu = window._menu_edit
+    assert window.menuBar().actions() == [menu.menuAction()]
+    assert menu.title() == tr("main_window", "menu.edit")
+    assert [None if action.isSeparator() else action for action in menu.actions()] == [
+        window._action_plugin_manage, window._action_github_keys, window._action_github_install,
+        None, window._display_actions.full_screen, window._display_actions.skills_visible,
+        None, window._action_settings,
+    ]
+    assert all(action.isVisible() and action.isEnabled() and action.text()
+               for action in menu.actions() if not action.isSeparator())
+    assert window._action_plugin_manage.shortcut().toString() == "Ctrl+P"
+    assert window._action_llm_settings in window.actions()
+    assert window._action_llm_settings not in menu.actions()
 
 
 # ---------------------------------------------------------------------------
@@ -59,68 +76,30 @@ def test_create_main_layout_instantiates_components(mocker, qtbot):
     assert window.plugin_manager is mock_pm_instance
 
 
-# ---------------------------------------------------------------------------
-# Test: _cycle_theme() cycles through all 3 states
-# ---------------------------------------------------------------------------
-def test_cycle_theme_cycles_all_states(mocker, qtbot):
-    """_cycle_theme() cycles auto -> light -> dark -> auto."""
-    mocker.patch('ui.main_window.SkillsPanel')
-    mocker.patch('ui.main_window.WorkArea')
-    mocker.patch('ui.main_window.DataProvider')
-    mocker.patch('ui.main_window.PluginManager')
-    mocker.patch('ui.main_window.TrayIconManager')
-    # 隔离真实全局 QSS 应用（UIKit 主题迁移后 _cycle_theme 走 apply_uikit_theme）
-    mocker.patch('ui.main_window.apply_uikit_theme')
-
-    from ui.main_window import InstructionXMainWindow
-    with patch.object(InstructionXMainWindow, '_load_saved_theme'):
-        with patch.object(InstructionXMainWindow, '_create_menus'):
-            with patch.object(InstructionXMainWindow, '_create_main_layout'):
-                window = InstructionXMainWindow()
-
-    qtbot.addWidget(window)
-
-    window._menu_theme_action = MagicMock()
-
-    # _current_theme 初值来自 current_theme_mode()（只返回 light/dark），
-    # 显式固定为 auto 作为循环起点
-    window._current_theme = 'auto'
-    window._cycle_theme()
-    assert window._current_theme == 'light'
-    window._cycle_theme()
-    assert window._current_theme == 'dark'
-    window._cycle_theme()
-    assert window._current_theme == 'auto'
+def test_settings_selects_all_theme_states(menu_window, mocker):
+    """在外观页依次选取浅色、深色和跟随系统，逐次验证应用值。"""
+    apply_theme = mocker.patch("ui.main_window.apply_uikit_theme")
+    window = menu_window
+    window._action_settings.trigger()
+    theme = window._settings_dialog.stack.currentWidget().theme
+    theme.set_current(0, animate=False, emit=False)
+    for index, mode in [(1, "light"), (2, "dark"), (0, "auto")]:
+        theme.set_current(index, animate=False)
+        assert window._current_theme == mode
+        apply_theme.assert_called_with(QApplication.instance(), mode)
+    assert apply_theme.call_count == 3
 
 
-# ---------------------------------------------------------------------------
-# Test: Theme changes are saved via DataProvider
-# ---------------------------------------------------------------------------
-def test_theme_change_saved_via_dataprovider(mocker, qtbot):
-    """_cycle_theme() calls _save_theme() which writes to DataProvider."""
-    mocker.patch('ui.main_window.DataProvider')
-    mocker.patch('ui.main_window.SkillsPanel')
-    mocker.patch('ui.main_window.WorkArea')
-    mocker.patch('ui.main_window.PluginManager')
-    mocker.patch('ui.main_window.TrayIconManager')
-    # 隔离真实全局 QSS 应用（UIKit 主题迁移后 _cycle_theme 走 apply_uikit_theme）
-    mocker.patch('ui.main_window.apply_uikit_theme')
-
-    from ui.main_window import InstructionXMainWindow
-    with patch.object(InstructionXMainWindow, '_load_saved_theme'):
-        with patch.object(InstructionXMainWindow, '_create_menus'):
-            with patch.object(InstructionXMainWindow, '_create_main_layout'):
-                window = InstructionXMainWindow()
-
-    qtbot.addWidget(window)
-
-    window._menu_theme_action = MagicMock()
-
-    # 固定循环起点为 auto，下一步应切换到 light
-    window._current_theme = 'auto'
-    with patch.object(window, '_save_theme') as mock_save:
-        window._cycle_theme()
-        mock_save.assert_called_once_with('light')
+def test_theme_change_saved_via_dataprovider(menu_window, mocker):
+    """外观页选择浅色时仅保存一次主题偏好。"""
+    window = menu_window
+    mocker.patch("ui.main_window.apply_uikit_theme")
+    save = mocker.spy(window, "_save_theme")
+    window._action_settings.trigger()
+    theme = window._settings_dialog.stack.currentWidget().theme
+    theme.set_current(0, animate=False, emit=False)
+    theme.set_current(1, animate=False)
+    save.assert_called_once_with("light")
 
 
 # ---------------------------------------------------------------------------
@@ -283,21 +262,19 @@ def test_get_resize_direction_center(mocker, qtbot):
     assert result is None
 
 
-# ---------------------------------------------------------------------------
-# Test: Menu-related methods exist on InstructionXMainWindow
-# ---------------------------------------------------------------------------
-def test_menu_actions_exist_and_connected(mocker, qtbot):
-    """Menu action methods exist and are callable on InstructionXMainWindow."""
-    mocker.patch('ui.main_window.SkillsPanel')
-    mocker.patch('ui.main_window.WorkArea')
-    mocker.patch('ui.main_window.DataProvider')
-    mocker.patch('ui.main_window.PluginManager')
-
-    from ui.main_window import InstructionXMainWindow
-
-    # Verify menu-related methods exist
-    assert hasattr(InstructionXMainWindow, '_create_menus')
-    assert hasattr(InstructionXMainWindow, '_create_ai_menu')
-    assert hasattr(InstructionXMainWindow, '_open_plugin_management_dialog')
-    assert hasattr(InstructionXMainWindow, '_open_about_dialog')
-    assert hasattr(InstructionXMainWindow, '_cycle_theme')
+def test_menu_actions_exist_and_connected(menu_window, mocker):
+    """三个保留的插件操作仍各自只打开一次对应的对话框。"""
+    window = menu_window
+    manage = mocker.patch("ui.main_window.PluginManagementDialog")
+    keys = mocker.patch("ui.main_window.GitHubKeyManagerDialog")
+    get_keys = mocker.patch("ui.main_window.get_github_key_manager")
+    install = mocker.patch("ui.main_window.GitHubPluginInstallDialog")
+    window._action_plugin_manage.trigger()
+    window._action_github_keys.trigger()
+    window._action_github_install.trigger()
+    manage.assert_called_once_with(window.plugin_manager, window)
+    keys.assert_called_once_with(get_keys.return_value, window.plugin_manager.registry, window)
+    install.assert_called_once_with(window)
+    for dialog in (manage, keys, install):
+        dialog.return_value.exec.assert_called_once_with()
+    assert window._settings_dialog is None
