@@ -835,5 +835,8 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="startup.preview">Prochain démarrage · {mode} · {panel}</text>
     <text key="startup.error">Échec de l’enregistrement. Vérifiez les droits d’écriture du dossier de données et réessayez.</text>
     <text key="version">Version {version}</text>
+    <text key="usage">Utilisation de l’IA</text>
+    <text key="usage.note">Le bilan couvre toutes les requêtes de la période. Les filtres ne s’appliquent qu’à la tendance et à l’historique.</text>
+    <text key="usage.empty">Aucune requête correspondante</text>
   </group>
 </texts>

@@ -790,5 +790,8 @@
     <text key="startup.preview">下次启动 · {mode} · {panel}</text>
     <text key="startup.error">启动设置未保存。请检查数据目录的写入权限后重试。</text>
     <text key="version">版本 {version}</text>
+    <text key="usage">AI 用量查询</text>
+    <text key="usage.note">概要统计所选时段的全部请求。下方筛选仅影响趋势和使用历史。</text>
+    <text key="usage.empty">没有符合条件的请求</text>
   </group>
 </texts>

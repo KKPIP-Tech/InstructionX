@@ -790,5 +790,8 @@ Correlation ID: {correlation_id}]]></text>
     <text key="startup.preview">Next launch · {mode} · {panel}</text>
     <text key="startup.error">Startup settings were not saved. Check write access to the data folder and try again.</text>
     <text key="version">Version {version}</text>
+    <text key="usage">AI usage</text>
+    <text key="usage.note">Totals cover all requests in the selected period. Filters apply to trends and history only.</text>
+    <text key="usage.empty">No matching requests</text>
   </group>
 </texts>

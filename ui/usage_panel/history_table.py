@@ -7,10 +7,10 @@
 
 from typing import Dict, List, Optional, Tuple
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel,
+    QAbstractItemView, QBoxLayout, QFrame, QHBoxLayout, QHeaderView, QLabel,
     QTableWidgetItem, QVBoxLayout,
 )
 
@@ -100,7 +100,8 @@ class HistoryPanel(QFrame):
         layout.setSpacing(6)
 
         layout.addLayout(self._build_header())
-        layout.addLayout(self._build_toolbar())
+        self._toolbar = self._build_toolbar()
+        layout.addLayout(self._toolbar)
         layout.addWidget(self._build_table(), stretch=1)
         layout.addLayout(self._build_pagination())
 
@@ -126,6 +127,10 @@ class HistoryPanel(QFrame):
         header = QHBoxLayout()
         self._title_label = _panel_title("")
         header.addWidget(self._title_label)
+        self._empty = QLabel()
+        set_property(self._empty, "role", "secondary")
+        self._empty.hide()
+        header.addWidget(self._empty)
         header.addStretch()
         return header
 
@@ -146,15 +151,28 @@ class HistoryPanel(QFrame):
         self._refresh_btn = Button("", variant="primary")
         self._refresh_btn.setMinimumWidth(PAGE_BTN_MIN_WIDTH)
 
-        toolbar.addWidget(self._provider_label)
-        toolbar.addWidget(self._provider_combo)
-        toolbar.addWidget(self._model_label)
-        toolbar.addWidget(self._model_combo)
-        toolbar.addWidget(self._conv_label)
-        toolbar.addWidget(self._conv_id_input)
-        toolbar.addStretch()
-        toolbar.addWidget(self._refresh_btn)
+        selections = QHBoxLayout()
+        selections.addWidget(self._provider_label)
+        selections.addWidget(self._provider_combo)
+        selections.addWidget(self._model_label)
+        selections.addWidget(self._model_combo)
+        selections.addStretch()
+        toolbar.addLayout(selections)
+        search = QHBoxLayout()
+        search.addWidget(self._conv_label)
+        search.addWidget(self._conv_id_input)
+        search.addStretch()
+        search.addWidget(self._refresh_btn)
+        toolbar.addLayout(search, 1)
         return toolbar
+
+    def set_compact_tools(self, compact: bool) -> None:
+        """按可用空间拆分为两行，重算表格高度而不改变查询条件或页码。"""
+        direction = QBoxLayout.Direction
+        target = direction.TopToBottom if compact else direction.LeftToRight
+        if self._toolbar.direction() != target:
+            self._toolbar.setDirection(target)
+            self._fit_height_to_rows(self._table.rowCount())
 
     @staticmethod
     def _make_filter_label(text: str) -> QLabel:
@@ -213,6 +231,7 @@ class HistoryPanel(QFrame):
     def _retranslate_ui(self) -> None:
         """按当前语言重设面板全部用户可见文案（语言切换时自动触发）"""
         self._title_label.setText(tr("usage_panel", "table.title"))
+        self._empty.setText(tr("settings", "usage.empty"))
         self._provider_label.setText(tr("usage_panel", "filter.provider"))
         self._model_label.setText(tr("usage_panel", "filter.model"))
         self._conv_label.setText(tr("usage_panel", "filter.conversation_id"))
@@ -249,8 +268,8 @@ class HistoryPanel(QFrame):
             current=current_page + 1, total=total_pages, count=total_count))
 
     def _connect_signals(self) -> None:
-        self._provider_combo.currentTextChanged.connect(self._on_filter_changed)
-        self._model_combo.currentTextChanged.connect(self._on_filter_changed)
+        self._provider_combo.currentIndexChanged.connect(self._on_filter_changed)
+        self._model_combo.currentIndexChanged.connect(self._on_filter_changed)
         self._refresh_btn.clicked.connect(self.refresh_requested.emit)
         self._prev_btn.clicked.connect(self.prev_page_requested.emit)
         self._next_btn.clicked.connect(self.next_page_requested.emit)
@@ -266,12 +285,10 @@ class HistoryPanel(QFrame):
         Returns:
             Dict[str, Optional[str]]: provider / model / conversation_id 三个键
         """
-        provider = self._provider_combo.currentText()
-        model = self._model_combo.currentText()
         conversation_id = self._conv_id_input.text().strip()
         return {
-            "provider": provider if provider != _all_option_text() else None,
-            "model": model if model != _all_option_text() else None,
+            "provider": self._provider_combo.currentData(),
+            "model": self._model_combo.currentData(),
             "conversation_id": conversation_id if conversation_id else None,
         }
 
@@ -296,14 +313,16 @@ class HistoryPanel(QFrame):
     @staticmethod
     def _reset_combo_options(combo: ComboBox, options: List[str]) -> None:
         """重建下拉选项并保留选中项；阻断信号避免触发级联刷新"""
-        current = combo.currentText()
-        combo.blockSignals(True)
-        combo.clear()
-        combo.addItem(_all_option_text())
-        combo.addItems(options)
-        if current in [_all_option_text(), *options]:
-            combo.setCurrentText(current)
-        combo.blockSignals(False)
+        current = combo.currentData()
+        with QSignalBlocker(combo):
+            combo.clear()
+            combo.addItem(_all_option_text(), None)
+            for option in options:
+                combo.addItem(option, option)
+            # 无匹配结果也保留当前条件，避免明细查询意外变成「全部」。
+            if current and current not in options:
+                combo.addItem(current, current)
+            combo.setCurrentIndex(combo.findData(current) if current else 0)
 
     def update_page(
         self, records: List[UsageRecord], current_page: int, total_pages: int, total_count: int
@@ -317,6 +336,7 @@ class HistoryPanel(QFrame):
             total_count: 当前筛选条件下的总记录数
         """
         self._table.setRowCount(len(records))
+        self._empty.setVisible(total_count == 0)
         for row, record in enumerate(records):
             self._fill_row(row, record)
 
@@ -351,6 +371,8 @@ class HistoryPanel(QFrame):
         # 布局间距（子项数量 - 1 个间隔）与面板上下边距
         height += layout.spacing() * (layout.count() - 1)
         height += margins.top() + margins.bottom()
+        if self.width() < sum(COLUMN_WIDTHS) + margins.left() + margins.right():
+            height += self._table.horizontalScrollBar().sizeHint().height()
         self.setFixedHeight(height)
 
     # ------------------------------------------------------------- 表格渲染

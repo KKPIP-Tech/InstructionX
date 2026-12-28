@@ -153,7 +153,7 @@ get_language_manager().language_changed.connect(self._retranslate_ui)
 
 点击 **LLM 设置...** 调用 `_open_llm_settings_dialog()`，打开 `LLMSettingsDialog`（`ui/dialog/llm_settings/` 包，两栏布局、自动保存语义）进行 LLM Provider 实例配置。
 
-点击 **用量查询** 调用 `_open_usage_panel()`，在模态对话框中嵌入 `UsagePanel` 查看 token 用量和费用统计。
+点击 **用量查询** 调用 `_open_usage_panel()`，直接进入设置中的 AI 用量查询页，查看请求量、Token 用量、缓存命中率和耗时。
 
 ### 3.2 自定义标题栏 (CustomTitleBar)
 
@@ -247,10 +247,10 @@ graph TB
 ### 3.6 用量查询面板 (UsagePanel)
 
 - **文件位置**: `ui/usage_panel/` 包（`panel.py` 组装与数据编排，`kpi_card.py` KPI 卡片，`trend_chart.py` 趋势面板，`history_table.py` 历史面板，`formatting.py` 格式化工具）
-- **打开方式**: 通过 **AI > 用量查询** 菜单，在模态对话框中展示
+- **打开方式** 通过 **AI > 用量查询** 或 **编辑 > 设置 > AI 用量查询** 进入同一页面。首次进入时读取本地用量记录，在设置分类之间切换时保留筛选、趋势指标和明细页码。
 - **布局**: 整体内容置于 `QScrollArea` 垂直滚动区内；KPI 卡片为固定高度（92px）；趋势面板高度按热力图内容自适应（单元格边长 = 可用宽度 / 周数，上限 28px，范围切换与窗口宽度变化时同步调整）；历史面板高度随当前页行数自适应（行高 27px，保证整页记录完整显示）；窗口缩小时页面整体上下滚动，各区块高度不变
 - **功能**: 提供 Token 用量统计、趋势图表和明细查询
-- **渲染后端**: 趋势图控件在构造期创建绘制视口，真实窗口默认使用 `QCanvasPainterWidget + QRhi` 直接绘制；显式 `UIKIT_CHART_BACKEND=rhi` 可回退到完整快照，offscreen/raster 使用软件参考。主窗口在首次显示前已匹配 RHI Surface，面板在对话框 `exec()` 之前构造，不经过旧 GL 预热
+- **渲染后端** 趋势图控件在构造期创建绘制视口，真实窗口默认使用 `QCanvasPainterWidget + QRhi` 直接绘制。显式 `UIKIT_CHART_BACKEND=rhi` 可回退到完整快照，offscreen/raster 使用软件参考。设置窗口在首次显示前匹配 RHI Surface，按需挂载图表。
 - **组件**:
   - 顶部标题行（主标题 + 副标题）
   - KPI 卡片区（总请求数、输入 Token、输出 Token、总 Token、缓存命中率、平均耗时，含「较上周期 ±x.x%」同比）
@@ -486,24 +486,9 @@ def _open_llm_settings_dialog(self):
 
 #### 用量查询面板
 
-通过 **AI > 用量查询** 打开，在一个模态对话框中展示 `UsagePanel`。
+`_open_usage_panel()` 调用 `_show_settings(SettingsPage.USAGE)`。设置窗口以 `embedded=True` 构造 `UsagePanel`，直接使用面板内的纵向滚动区。摘要按正文宽度排成六列、三列或两列，窄屏时日期和筛选分行。明细表可以横向滚动。
 
-```python
-# 文件顶部导入：from ui.usage_panel import UsagePanel
-
-def _open_usage_panel(self):
-    """打开用量查询面板对话框"""
-    dialog = QDialog(self)
-    dialog.setWindowTitle("用量查询")
-    dialog.setMinimumSize(900, 600)
-    # 尺寸对齐用量面板 Demo 的设计密度（1100×760）
-    dialog.resize(1100, 760)
-    layout = QVBoxLayout(dialog)
-    layout.setContentsMargins(0, 0, 0, 0)
-    usage_panel = UsagePanel(dialog)
-    layout.addWidget(usage_panel)
-    dialog.exec()
-```
+六张摘要卡汇总所选时段的全部请求。提供商、模型、对话 ID 筛选只作用于趋势和明细。无匹配时保留原选择并提示无记录，查询失败时提示错误，翻页失败仍停在原页。
 
 ### 5.4 插件管理
 

@@ -42,7 +42,6 @@ from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
 from ui.window_display import WindowDisplayActions
-from ui.usage_panel import UsagePanel
 from ui.tray import TrayIconManager
 from ui.dialog.close_confirm_dialog import CloseChoice, CloseConfirmDialog
 from ui.dialog.update_dialog import UpdateDialog
@@ -854,18 +853,8 @@ class InstructionXMainWindow(QMainWindow):
         dialog.deleteLater()
 
     def _open_usage_panel(self):
-        """打开用量查询面板对话框"""
-        dialog = QDialog(self)
-        dialog.setWindowTitle(tr("main_window", "dialog.usage.title"))
-        dialog.setMinimumSize(900, 600)
-        # 尺寸对齐用量面板 Demo 的设计密度（1100×760）
-        dialog.resize(1100, 760)
-        layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(0, 0, 0, 0)
-        usage_panel = UsagePanel(dialog)
-        layout.addWidget(usage_panel)
-        dialog.exec()
-        dialog.deleteLater()
+        """AI 菜单直达设置中的用量查询。"""
+        self._show_settings(SettingsPage.USAGE)
 
     # ===============================================================
     # AI 菜单

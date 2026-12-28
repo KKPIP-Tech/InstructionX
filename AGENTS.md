@@ -380,7 +380,7 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
-  settings/                 # 编辑 → 设置，分类按需创建，界面偏好与原菜单共用，关于页按需检查更新和查看许可
+  settings/                 # 编辑 → 设置，分类按需创建，AI 用量查询直达复用 UsagePanel，启动偏好与运行中显示动作分离
   window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
