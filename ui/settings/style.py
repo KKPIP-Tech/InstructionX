@@ -33,4 +33,44 @@ def settings_style() -> str:
             border: 1px solid {T("color.border")}; border-radius: {CARD_RADIUS}px;
             background: {T("color.bg.elevated")};
         }}
+    """ + _provider_style()
+
+
+def _provider_style() -> str:
+    """提供商样式仅作用于专用控件，不影响原有插件和对话框。"""
+    return f"""
+        QWidget#providerGroup {{ background: transparent; }}
+        QFrame#providerEditor {{
+            background: {T("color.bg.subtle")}; border: 1px solid {T("color.border.subtle")};
+            border-radius: {CARD_RADIUS}px;
+        }}
+        QFrame#providerFooter {{
+            background: {T("color.bg.base")}; border-top: 1px solid {T("color.border.subtle")};
+        }}
+        QFrame#providerDivider {{ background: {T("color.border")}; }}
+        QFrame#providerModel, QLabel#providerTag {{
+            background: {T("color.bg.elevated")}; border: 1px solid {T("color.border")};
+            border-radius: {T("radius.md")}px;
+        }}
+        QLabel#providerTag, QLabel#providerState {{
+            color: {T("color.text.secondary")}; font-size: {T("font.sm")}px;
+        }}
+        QLabel#providerTag {{ border-radius: {T("radius.sm")}px; padding: 1px 5px; }}
+        QFrame#providerReady {{ border-radius: 4px; background: {T("color.success")}; }}
+        QFrame#providerIncomplete {{ border-radius: 4px; background: {T("color.warning")}; }}
+        QLabel#providerFeedback[problem="true"] {{ color: {T("color.danger")}; }}
+        QPushButton#providerFlat, QPushButton#providerDanger {{
+            padding: 3px 6px; border: 1px solid transparent; background: transparent;
+        }}
+        QPushButton#providerDanger {{ color: {T("color.danger")}; }}
+        QPushButton#providerAdd {{
+            min-height: 42px; max-height: 50px;
+            background: transparent; border: 1px dashed {T("color.border")}; border-radius: {CARD_RADIUS}px;
+        }}
+        QPushButton#providerAdd:hover, QPushButton#providerFlat:hover, QPushButton#providerDanger:hover {{
+            background: {T("color.bg.muted")};
+        }}
+        QPushButton#providerAdd:focus, QPushButton#providerFlat:focus, QPushButton#providerDanger:focus {{
+            border-color: {T("color.focus")};
+        }}
     """

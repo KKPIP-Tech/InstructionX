@@ -799,6 +799,11 @@ class BaseProvider(ILLM):
                         })
         return self._session
 
+    def restrict_probe_requests(self) -> None:
+        """仅为独立的探测适配器关闭重试和跳转，防止把探测内容带往其他地址。"""
+        self._max_retries = 0
+        self._get_session().max_redirects = 0
+
     def _make_request(
         self,
         method: str,

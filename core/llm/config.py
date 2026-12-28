@@ -510,14 +510,15 @@ class LLMConfig:
                 candidate[name] = deepcopy(replacement)
             self._write_providers(candidate)
             self._providers = candidate
-            changed = current is None or replacement is None or current.base_url != replacement.base_url
+            changed = (current is None or replacement is None
+                       or current.base_url != replacement.base_url or current.api_key != replacement.api_key)
             cache_ok = self._commit_cache(name, fetched, changed)
         # 回调可能重新查询或保存其他实例，不能持锁等待 UI 线程。
         self._notify(provider_name=name)
         return cache_ok
 
     def _commit_cache(self, name: str, fetched: Optional[List[Dict[str, Any]]], reset: bool) -> bool:
-        """更新显式拉取的列表，或在地址变化、删除和复用 ID 时丢弃旧缓存。"""
+        """更新显式拉取的列表，或在地址及密钥变化、删除和复用 ID 时丢弃旧缓存。"""
         if fetched is None and not reset:
             return True
         try:

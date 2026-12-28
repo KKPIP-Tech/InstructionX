@@ -41,9 +41,11 @@ dialog.exec()
 
 ---
 
-## 2. LLMSettingsDialog LLM 设置对话框
+## 2. Provider 设置与独立 LLMSettingsDialog
 
-**文件位置**: `ui/dialog/llm_settings/`（包，旧 `llm_settings_dialog.py` / `llm_settings_components.py` 已删除）
+主窗口通过「编辑 → 设置…」或「AI → LLM 设置...」进入 `ui/settings/providers/`。Ctrl+L 直达同一页。编辑、获取模型和同步结果先进入一个实例的草稿，点击保存后提交。模型参数与健康检查复用下方包内的子窗口。具体操作见[设置使用说明](settings.md)。
+
+以下各节说明 `ui/dialog/llm_settings/` 为独立调用保留的两栏对话框。
 
 ### 2.1 概述
 
@@ -67,7 +69,7 @@ dialog.exec()
 | 最小尺寸 | 900 x 600 |
 | 默认尺寸 | 1050 x 700 |
 | 布局 | QSplitter 水平两栏（左栏固定 248px，右栏自适应） |
-| 打开方式 | 菜单 **AI > LLM 设置...**（Ctrl+L） |
+| 打开方式 | 直接实例化 `LLMSettingsDialog`，主菜单改用统一设置页 |
 
 ### 2.3 左侧面板（ProviderListPanel）
 
@@ -123,19 +125,16 @@ dialog.exec()
 
 ```python
 from ui.dialog.llm_settings import LLMSettingsDialog
-from core.llm.llm_provider import get_llm_provider
 
 dialog = LLMSettingsDialog(parent_window)
-if dialog.exec() == QDialog.DialogCode.Accepted:
-    # 自动保存语义下编辑已即时落盘；reload_config() 为幂等保底调用
-    get_llm_provider().reload_config()
+dialog.exec()
 # exec() 返回后对话框仅被隐藏，需显式销毁，防止隐藏对话框与信号连接累积
 dialog.deleteLater()
 ```
 
 ### 2.8 信号与配置同步
 
-`LLMSettingsDialog` 不对外发射 `config_changed` 信号。编辑经 `get_llm_config()` 即时落盘并触发 `LLMConfig` 变更通知（`version + 1`）；`LLMProvider` 各公开入口比对版本惰性刷新，主窗口 `exec()` 返回后的 `reload_config()` 仅为幂等保底。
+`LLMSettingsDialog` 不对外发射 `config_changed` 信号。独立对话框经 `get_llm_config()` 即时保存并发布变更，新设置页经 `LLMConfig.commit_provider()` 显式提交后发布变更。运行中的 `LLMProvider` 通过版本计数惰性刷新。
 
 ---
 

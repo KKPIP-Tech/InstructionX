@@ -14,13 +14,14 @@ Esc / 窗口关闭）同样保证 Worker 回收，不遗留后台线程。
 
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThreadPool, Qt
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
     QScrollArea, QVBoxLayout, QWidget,
 )
 
 from core.i18n import tr
+from core.llm.config import ProviderConfig
 from core.llm.provider_interface import ModelCheckResult
 
 from . import theme as _theme_module
@@ -30,6 +31,7 @@ from .constants import (
     MODEL_ROW_SPACING, STATUS_TEXT_ELIDE_WIDTH,
     SUB_DIALOG_MARGIN, SUB_DIALOG_SPACING, WORKER_STOP_WAIT_MS,
 )
+from .snapshot_checks import SnapshotChecks
 from .theme import apply_dialog_theme
 from .widgets import (
     _model_primary_type, install_focus_halo, make_badge, model_type_label,
@@ -136,6 +138,8 @@ class HealthCheckDialog(QDialog):
         instance_name: str,
         entries: List[Dict[str, Any]],
         parent: Optional[QWidget] = None,
+        *,
+        snapshot: Optional[ProviderConfig] = None,
     ):
         """构造健康检查对话框（构建 UI、换肤并自动启动探测）
 
@@ -144,6 +148,7 @@ class HealthCheckDialog(QDialog):
             instance_name: 实例显示名（顶部说明行使用）
             entries: 合并后未 hidden 的统一 schema 模型条目列表
             parent: 父控件
+            snapshot: 设置页传入已验证的独立配置，不触发共享实例初始化
         """
         super().__init__(parent)
         self.setWindowTitle(tr("dialog_llm_settings", "health.title"))
@@ -151,6 +156,8 @@ class HealthCheckDialog(QDialog):
         self.resize(HEALTH_DIALOG_WIDTH, HEALTH_DIALOG_HEIGHT)
         self._instance_id = instance_id
         self._entries = list(entries)
+        self._snapshot = snapshot
+        self._checks: Optional[SnapshotChecks] = None
         self._rows: List[_HealthCheckRow] = []
         self._worker: Optional[HealthCheckWorker] = None
         self._total = len(self._entries)
@@ -226,6 +233,13 @@ class HealthCheckDialog(QDialog):
             return
         self._running = True
         self._rows[0].set_checking()
+        if self._snapshot is not None:
+            job = SnapshotChecks(self._instance_id, self._snapshot, self._entries)
+            job.results.progress.connect(self._on_progress, Qt.ConnectionType.QueuedConnection)
+            job.results.finished.connect(self._on_worker_finished, Qt.ConnectionType.QueuedConnection)
+            self._checks = job
+            QThreadPool.globalInstance().start(job)
+            return
         model_ids = [str(entry.get("id", "")) for entry in self._entries]
         worker = HealthCheckWorker(self._instance_id, model_ids, parent=self)
         worker.progress.connect(self._on_progress)
@@ -244,7 +258,7 @@ class HealthCheckDialog(QDialog):
             _model_id: 模型 id（信号负载，行定位以序号为准）
             result: 探测结果
         """
-        if index >= len(self._rows):
+        if not self._running or index >= len(self._rows):
             return
         self._rows[index].set_result(result)
         if result.skipped:
@@ -282,7 +296,10 @@ class HealthCheckDialog(QDialog):
     # ==================== 取消与关闭 ====================
 
     def _stop_worker(self) -> None:
-        """安全终止探测 Worker（幂等；wait 会阻塞至当前探测结束）"""
+        """草稿任务立即停止接收结果，原独立窗口仍按既有方式回收线程。"""
+        if self._checks is not None:
+            self._checks.cancelled.set()
+            self._checks = None
         worker = self._worker
         self._worker = None
         self._running = False
