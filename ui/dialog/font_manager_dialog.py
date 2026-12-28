@@ -11,11 +11,11 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Slot
+from PySide6.QtCore import QSize, Qt, Slot
 from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QListWidget, QListWidgetItem, QSpinBox, QVBoxLayout, QWidget,
+    QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from InstructionX_UIKit import T, set_property
@@ -27,12 +27,15 @@ from core.i18n import tr
 from utils.logging_tools import LoggerManager, get_name
 
 from ui.dialog.llm_settings import feedback
+from ui.dialog_geometry import fit_dialog
 
 # 模块级日志器（LoggerManager 为单例）
 _logger = LoggerManager()
 
 # i18n 文案分组名
 _TR_GROUP = "dialog_font_manager"
+_PREFERRED = QSize(920, 620)
+_MINIMUM = QSize(860, 560)
 
 # 预览区字号范围（示例文本走 i18n：preview.sample_text）
 _PREVIEW_MIN_SIZE = 8
@@ -62,8 +65,7 @@ class FontManagerDialog(QDialog):
     def __init__(self, parent=None, font_manager: FontManager = None):
         super().__init__(parent)
         self.setWindowTitle(tr(_TR_GROUP, "title"))
-        self.setMinimumSize(860, 560)
-        self.resize(920, 620)
+        fit_dialog(self, _PREFERRED, _MINIMUM)
         self.setModal(True)
         self.setWindowFlags(Qt.WindowType.Dialog)
 
@@ -86,17 +88,25 @@ class FontManagerDialog(QDialog):
             f"#fontListPanel {{ border-right: 1px solid {T('color.border')}; }}")
         self._bottom_bar.setStyleSheet(
             f"#fontDialogBottomBar {{ border-top: 1px solid {T('color.border')}; }}")
-        self._preview_label.setStyleSheet(f"""
+        self._style_preview()
+        if self._empty_hint is not None:
+            self._empty_hint.setForeground(QColor(T("color.text.tertiary")))
+
+    def _style_preview(self) -> None:
+        """应用样式表指定了字号，预览必须用同一优先级声明用户选择的磅值。"""
+        size = f"font-size: {self._size_spin.value()}pt;" if self._selected else ""
+        style = f"""
             QLabel {{
+                {size}
                 color: {T('color.text.primary')};
                 background-color: {T('color.bg.subtle')};
                 border: 1px solid {T('color.border')};
                 border-radius: {T('radius.lg')}px;
                 padding: 24px;
             }}
-        """)
-        if self._empty_hint is not None:
-            self._empty_hint.setForeground(QColor(T("color.text.tertiary")))
+        """
+        if self._preview_label.styleSheet() != style:
+            self._preview_label.setStyleSheet(style)
 
     # ------------------------------------------------------------------ UI
     def _init_ui(self):
@@ -179,16 +189,25 @@ class FontManagerDialog(QDialog):
         size_row.addStretch()
         rl.addLayout(size_row)
 
-        # 预览卡片：定制结构，颜色取令牌
-        self._preview_label = QLabel(tr(_TR_GROUP, "preview.hint"))
-        self._preview_label.setAlignment(Qt.AlignCenter)
-        self._preview_label.setWordWrap(True)
-        rl.addWidget(self._preview_label, 1)
+        rl.addWidget(self._build_preview(), 1)
 
         self._resolve_label = QLabel("")
+        self._resolve_label.setWordWrap(True)
         set_property(self._resolve_label, "role", "secondary")
         rl.addWidget(self._resolve_label)
         return right_panel
+
+    def _build_preview(self) -> QScrollArea:
+        """把大号字体和长示例限制在可滚动的预览区，始终保留下方操作。"""
+        self._preview_label = QLabel(tr(_TR_GROUP, "preview.hint"))
+        self._preview_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._preview_label.setAlignment(Qt.AlignCenter)
+        self._preview_label.setWordWrap(True)
+        self._preview_scroll = QScrollArea()
+        self._preview_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._preview_scroll.setWidgetResizable(True)
+        self._preview_scroll.setWidget(self._preview_label)
+        return self._preview_scroll
 
     def _build_bottom_bar(self) -> QFrame:
         """底部按钮栏：安装字体... / 卸载 / 关闭（主按钮）"""
@@ -285,7 +304,9 @@ class FontManagerDialog(QDialog):
 
     def _update_preview(self):
         """按当前选中字体刷新预览；不可用时显示回退结果"""
+        self._style_preview()
         if not self._selected:
+            self._preview_label.setFont(QApplication.font())
             self._preview_label.setText(tr(_TR_GROUP, "preview.hint"))
             self._resolve_label.setText("")
             return

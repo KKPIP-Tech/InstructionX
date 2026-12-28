@@ -216,7 +216,7 @@ Interfaces using this font will fall back to a system font after uninstallation.
       <text key="search.placeholder">Search by name...</text>
       <text key="list.empty">No matching licenses found</text>
       <text key="category.dependency">Dependencies</text>
-      <text key="detail.version">Version v{version}</text>
+      <text key="detail.version">Version {version}</text>
       <text key="detail.read_failed">(Unable to read license file)</text>
       <text key="detail.file_not_found">(License file not found: {path})</text>
       <text key="button.copy_all">Copy Full Text</text>

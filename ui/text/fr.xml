@@ -252,7 +252,7 @@
     <text key="search.placeholder">Rechercher un nom…</text>
     <text key="list.empty">Aucune licence correspondante</text>
     <text key="category.dependency">Dépendances</text>
-    <text key="detail.version">Version v{version}</text>
+    <text key="detail.version">Version {version}</text>
     <text key="detail.read_failed">(Impossible de lire le fichier de licence)</text>
     <text key="detail.file_not_found">(Fichier de licence introuvable : {path})</text>
     <text key="button.copy_all">Copier le texte</text>

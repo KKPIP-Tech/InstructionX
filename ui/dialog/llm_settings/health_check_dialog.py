@@ -14,7 +14,7 @@ Esc / 窗口关闭）同样保证 Worker 回收，不遗留后台线程。
 
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import QThreadPool, Qt
+from PySide6.QtCore import QSize, QThreadPool, Qt
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
     QScrollArea, QVBoxLayout, QWidget,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from core.i18n import tr
 from core.llm.config import ProviderConfig
 from core.llm.provider_interface import ModelCheckResult
+from ui.dialog_geometry import fit_dialog
 
 from . import theme as _theme_module
 from .constants import (
@@ -153,7 +154,7 @@ class HealthCheckDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("dialog_llm_settings", "health.title"))
         self.setModal(True)
-        self.resize(HEALTH_DIALOG_WIDTH, HEALTH_DIALOG_HEIGHT)
+        fit_dialog(self, QSize(HEALTH_DIALOG_WIDTH, HEALTH_DIALOG_HEIGHT))
         self._instance_id = instance_id
         self._entries = list(entries)
         self._snapshot = snapshot

@@ -2,13 +2,14 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QTextBrowser, QVBoxLayout, QWidget
 
 from core.i18n import tr
 from core.version import get_instructionx_version_string
 from InstructionX_UIKit.components import Dialog
+from ui.dialog_geometry import fit_dialog
 from utils.logging_tools import LoggerManager, get_name
 
 from .common import PAGE_SPACING, OptionRow, PageBody, action_button, label
@@ -96,7 +97,7 @@ class AboutPage(PageBody):
             return
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("settings", "license"))
-        dialog.resize(_LICENSE_WIDTH, _LICENSE_HEIGHT)
+        fit_dialog(dialog, QSize(_LICENSE_WIDTH, _LICENSE_HEIGHT))
         layout = QVBoxLayout(dialog)
         content = QTextBrowser(dialog)
         content.setPlainText(text)

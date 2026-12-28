@@ -244,7 +244,7 @@
     <text key="search.placeholder">Поиск по названию…</text>
     <text key="list.empty">Лицензии не найдены</text>
     <text key="category.dependency">Зависимости</text>
-    <text key="detail.version">Версия v{version}</text>
+    <text key="detail.version">Версия {version}</text>
     <text key="detail.read_failed">(Не удалось прочитать файл лицензии)</text>
     <text key="detail.file_not_found">(Файл лицензии не найден: {path})</text>
     <text key="button.copy_all">Копировать текст</text>

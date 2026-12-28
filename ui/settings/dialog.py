@@ -13,6 +13,7 @@ from core.i18n import get_language_manager, tr
 from InstructionX_UIKit import T, get_pixmap
 from InstructionX_UIKit.components import ComboBox
 from InstructionX_UIKit.theme import ThemeManager
+from ui.dialog_geometry import fit_dialog
 from ui.rhi_surface import prepare_rhi_surface
 from ui.usage_panel import UsagePanel
 
@@ -25,7 +26,6 @@ from .style import settings_style
 
 _INITIAL = QSize(1000, 700)
 _MINIMUM = QSize(540, 390)
-_SCREEN_INSET = QSize(48, 88)
 _RAIL_WIDTH = 184
 _RAIL_BREAKPOINT = 800
 _NAV_HEIGHT = 40
@@ -64,9 +64,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("settings")
         self.setWindowModality(Qt.WindowModality.WindowModal)
-        self.setMinimumSize(_MINIMUM)
-        available = parent.screen().availableGeometry().size() - _SCREEN_INSET
-        self.resize(_INITIAL.boundedTo(available))
+        fit_dialog(self, _INITIAL, _MINIMUM)
         self._density = density
         self._startup = startup
         self._pages = {}

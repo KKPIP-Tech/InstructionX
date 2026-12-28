@@ -28,6 +28,7 @@ from InstructionX_UIKit.components import Button, LineEdit, Message
 from InstructionX_UIKit.theme import ThemeManager
 
 from core.i18n import tr
+from ui.dialog_geometry import fit_dialog
 from utils.logging_tools import LoggerManager, get_name
 
 # 模块级日志器（LoggerManager 为单例）
@@ -37,6 +38,8 @@ _logger = LoggerManager()
 _TR_GROUP = "dialog_license"
 _MISANS = "MiSans Global"
 _COPY_CONFIRMATION_MS = 1500
+_PREFERRED = QSize(950, 650)
+_MINIMUM = QSize(900, 600)
 
 
 # 许可证类型徽章配色（浅色底 + 深字，亮/暗主题下均可读，属刻意的品牌色设计）
@@ -122,7 +125,15 @@ class _LicenseItemWidget(QWidget):
         name_font.setPixelSize(T("font.md"))
         name_font.setBold(True)
         self._name_label.setFont(name_font)
-        layout.addWidget(self._name_label)
+        # 版本可能带 v、alpha 或依赖范围，保留清单原文。长授权名称独占下方一行。
+        heading = QHBoxLayout()
+        heading.addWidget(self._name_label)
+        heading.addStretch(1)
+        self._ver_label = None
+        if self._version:
+            self._ver_label = self._meta_label(self._version)
+            heading.addWidget(self._ver_label)
+        layout.addLayout(heading)
 
         # 英文名（如果有）
         self._en_label = None
@@ -130,23 +141,10 @@ class _LicenseItemWidget(QWidget):
             self._en_label = self._meta_label(self._name)
             layout.addWidget(self._en_label)
 
-        # 底部行：许可证标签 + 版本
-        row = QHBoxLayout()
-        row.setSpacing(4)
-        row.setContentsMargins(0, 0, 0, 0)
-
         bg, fg = _get_license_colors(self._license_type)
         self._badge = QLabel(self._license_type)
         self._badge.setStyleSheet(_badge_qss(bg, fg))
-        row.addWidget(self._badge)
-
-        self._ver_label = None
-        if self._version:
-            self._ver_label = self._meta_label(f"v{self._version}")
-            row.addWidget(self._ver_label)
-
-        row.addStretch()
-        layout.addLayout(row)
+        layout.addWidget(self._badge, 0, Qt.AlignmentFlag.AlignLeft)
 
     def set_selected(self, selected: bool):
         """更新选中态文字颜色（选中底为 primary.subtle，文字强调主色）"""
@@ -171,8 +169,7 @@ class LicenseDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr(_TR_GROUP, "title"))
-        self.setMinimumSize(900, 600)
-        self.resize(950, 650)
+        fit_dialog(self, _PREFERRED, _MINIMUM)
         self.setModal(True)
         self.setWindowFlags(Qt.WindowType.Dialog)
 
@@ -263,6 +260,12 @@ class LicenseDialog(QDialog):
         cl.addWidget(self._build_left_panel())
         cl.addWidget(self._build_right_panel(), 1)
         main_layout.addWidget(self._content)
+        # 较长的翻译会挤占右侧正文，窄屏下让操作区横跨整窗。
+        actions = self._build_bottom_bar()
+        if self.width() < _MINIMUM.width():
+            main_layout.addWidget(actions)
+        else:
+            self._right_panel.layout().addWidget(actions)
 
     def _build_header(self) -> QFrame:
         """页头：标题 + 底部分隔线"""
@@ -341,7 +344,6 @@ class LicenseDialog(QDialog):
         self._scroll.setWidget(self._license_text_label)
         rl.addWidget(self._scroll, 1)
 
-        rl.addWidget(self._build_bottom_bar())
         return self._right_panel
 
     def _build_bottom_bar(self) -> QFrame:
