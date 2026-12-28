@@ -59,6 +59,15 @@ def requires_key(config: ProviderConfig) -> bool:
     return not preset.auth_optional if preset else config.adapter != CUSTOM_ADAPTER
 
 
+def is_configured(config: ProviderConfig) -> bool:
+    """检查已保存的名称、有效地址和必要凭据。该结果不代表网络可达。"""
+    preset = get_provider_preset(config.preset_id or "")
+    address = config.base_url.strip() or (preset.default_base_url if preset else "")
+    if not config.name.strip() or not _origin(address):
+        return False
+    return not requires_key(config) or bool(config.api_key.strip())
+
+
 class ProviderDraft:
     """从配置快照创建可丢弃的编辑副本。保存或删除时按单个实例检查冲突。"""
 
@@ -137,9 +146,13 @@ class ProviderDraft:
 
     def request_snapshot(self) -> ProviderConfig:
         """返回与后续编辑隔离的请求副本，缺少必填密钥或无模型接口时拒绝请求。"""
-        self._validate_connection()
         if self.preset and not self.preset.models_endpoint_path:
             raise DraftValidationError(DraftIssue.UNSUPPORTED)
+        return self.connection_snapshot()
+
+    def connection_snapshot(self) -> ProviderConfig:
+        """复制已校验的连接参数，供显式模型检查使用，无需厂商提供模型列表接口。"""
+        self._validate_connection()
         if requires_key(self.config) and not self.config.api_key:
             raise DraftValidationError(DraftIssue.KEY)
         snapshot = deepcopy(self.config)

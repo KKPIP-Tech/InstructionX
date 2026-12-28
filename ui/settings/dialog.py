@@ -3,7 +3,7 @@
 from enum import Enum, auto
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
-from PySide6.QtGui import QIcon, QResizeEvent
+from PySide6.QtGui import QIcon, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QButtonGroup, QDialog, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -19,6 +19,7 @@ from ui.usage_panel import UsagePanel
 from .about import AboutPage
 from .appearance import AppearancePage
 from .common import ICON_SIZE, PAGE_SPACING, PageBody, action_button
+from .providers import ProviderPage
 from .startup import StartupPage
 from .style import settings_style
 
@@ -35,6 +36,7 @@ class SettingsPage(Enum):
     """菜单直达目标，与可见的分类顺序和翻译解耦。"""
 
     APPEARANCE = auto()
+    PROVIDERS = auto()
     USAGE = auto()
     STARTUP = auto()
     ABOUT = auto()
@@ -42,6 +44,7 @@ class SettingsPage(Enum):
 
 _ICONS = {
     SettingsPage.APPEARANCE: "layout-left",
+    SettingsPage.PROVIDERS: "database",
     SettingsPage.USAGE: "stats-up-square",
     SettingsPage.STARTUP: "switch-on",
     SettingsPage.ABOUT: "info-circle",
@@ -125,11 +128,20 @@ class SettingsDialog(QDialog):
 
     def select_page(self, category: SettingsPage) -> None:
         """按分类懒加载页面，再次进入保留原来的筛选和滚动位置。"""
+        current = self.stack.currentWidget()
+        if category != SettingsPage.PROVIDERS and isinstance(current, ProviderPage):
+            if not current.try_leave():
+                self._mark_category(SettingsPage.PROVIDERS)
+                return
         if category not in self._pages:
             page = self._create_page(category)
             self.stack.addWidget(page)
             self._pages[category] = page
         self.stack.setCurrentWidget(self._pages[category])
+        self._mark_category(category)
+
+    def _mark_category(self, category: SettingsPage) -> None:
+        """同步按钮和窄屏选择器，也处理用户取消切页的情况。"""
         index = self._categories.index(category)
         self.buttons.button(index).setChecked(True)
         if not self.isVisible() or self.focusWidget() in self.buttons.buttons():
@@ -146,6 +158,8 @@ class SettingsDialog(QDialog):
             page.density_selected.connect(self.density_selected)
             page.fonts_requested.connect(self.fonts_requested)
             return page
+        if category == SettingsPage.PROVIDERS:
+            return ProviderPage(self.stack)
         if category == SettingsPage.USAGE:
             return UsagePanel(self.stack, embedded=True)
         if category == SettingsPage.STARTUP:
@@ -164,6 +178,7 @@ class SettingsDialog(QDialog):
         self.picker.setAccessibleName(self.windowTitle())
         titles = {
             SettingsPage.APPEARANCE: tr("settings", "appearance"),
+            SettingsPage.PROVIDERS: tr("settings", "providers"),
             SettingsPage.USAGE: tr("settings", "usage"),
             SettingsPage.STARTUP: tr("settings", "startup"),
             SettingsPage.ABOUT: tr("dialog_about", "window.title"),
@@ -187,6 +202,22 @@ class SettingsDialog(QDialog):
             self.buttons.button(index).setIcon(icon)
             self.picker.setItemIcon(index, icon)
         self._sync_navigation()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Esc 优先退出当前行的编辑，再按一次关闭设置窗口。"""
+        current = self.stack.currentWidget()
+        if event.key() == Qt.Key.Key_Escape and isinstance(current, ProviderPage) and current.editor:
+            current.try_leave()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def done(self, result: int) -> None:
+        """处理标题栏关闭和代码请求关闭，保留尚未决定是否保存的草稿。"""
+        current = self.stack.currentWidget()
+        if isinstance(current, ProviderPage) and not current.try_leave():
+            return
+        super().done(result)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         """根据窗口宽度切换导航形式。"""

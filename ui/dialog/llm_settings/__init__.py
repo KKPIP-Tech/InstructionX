@@ -1,7 +1,8 @@
 # ui/dialog/llm_settings/__init__.py
 """LLM 设置界面包
 
-新版 LLM 设置对话框的实现包，按职责拆分：
+独立的两栏对话框保留自动保存行为。主窗口的 Ctrl+L 进入 ui.settings.providers，
+显式保存当前实例，复用本包中的模型参数表单和健康检查窗口。本包按职责拆分：
 - constants.py：界面尺寸/超时等命名常量；
 - theme.py：主题 token（实时取自 UIKit 令牌）+ QSS 生成 + 对话框作用域换肤；
 - icons.py：品牌 SVG 图标渲染/着色（icons/ 资源目录）；
@@ -13,6 +14,7 @@
 - provider_editor_dialog.py：Provider 实例添加/编辑对话框；
 - model_edit_dialog.py：模型条目编辑对话框；
 - health_check_dialog.py：模型健康检查对话框（逐模型可用性探测）；
+- snapshot_checks.py：设置页在独立连接上检查已确认的草稿模型；
 - sync_models_dialog.py：模型同步对话框（远端 ↔ 本地对比管理）；
 - dialog.py：LLM 设置主对话框（两栏协调主壳）。
 """

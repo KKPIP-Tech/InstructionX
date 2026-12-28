@@ -151,7 +151,7 @@ def _create_ai_menu(self, menu_bar):
 get_language_manager().language_changed.connect(self._retranslate_ui)
 ```
 
-点击 **LLM 设置...** 调用 `_open_llm_settings_dialog()`，打开 `LLMSettingsDialog`（`ui/dialog/llm_settings/` 包，两栏布局、自动保存语义）进行 LLM Provider 实例配置。
+点击 **LLM 设置...** 调用 `_open_llm_settings_dialog()`，直达[设置窗口](settings.md)中的 Provider 设置页。也可使用 Ctrl+L。
 
 点击 **用量查询** 调用 `_open_usage_panel()`，直接进入设置中的 AI 用量查询页，查看请求量、Token 用量、缓存命中率和耗时。
 
@@ -451,7 +451,7 @@ def _open_license_dialog(self):
 
 #### 字体管理对话框
 
-通过 **编辑 > 字体管理...** 打开，提供字体安装/卸载、已安装、内置与系统字体浏览、实时预览与回退提示（底层为 `core/font` 的 `FontManager`，详见 [对话框组件](dialogs.md)）。
+通过 **编辑 > 字体管理...** 或 **设置 > 界面设置 > 管理字体** 打开，提供字体安装/卸载、已安装、内置与系统字体浏览、实时预览与回退提示（底层为 `core/font` 的 `FontManager`，详见 [对话框组件](dialogs.md)）。
 
 ```python
 # 文件顶部导入：from ui.dialog.font_manager_dialog import FontManagerDialog
@@ -463,26 +463,11 @@ def _open_font_manager_dialog(self):
     dialog.deleteLater()
 ```
 
-#### LLM 设置对话框
+#### Provider 设置
 
-通过 **AI > LLM 设置...** (Ctrl+L) 打开，提供两栏式配置界面。左侧为 Provider 实例列表（搜索联动模型、启停开关、「＋ 添加提供商」），右侧为选中实例的配置详情（API 密钥、API 地址（占位符显示目录默认、可重置）、连接检测、模型列表管理、默认模型选择）。编辑即时落盘（自动保存语义，无「取消/保存」按钮），主题跟随应用主题。详细说明见 [对话框组件](dialogs.md)。
+`_open_llm_settings_dialog()` 调用 `_show_settings(SettingsPage.PROVIDERS)`，与「编辑 → 设置… → Provider 设置」使用同一个 `ProviderPage`。同一时间只展开一行。切换实例、关闭窗口或切换分类前，若有未保存的更改，会提示保存、放弃或继续编辑。
 
-```python
-# 文件顶部导入：from ui.dialog.llm_settings import LLMSettingsDialog
-#             from core.llm.llm_provider import get_llm_provider
-
-def _open_llm_settings_dialog(self):
-    """打开 LLM 设置对话框（自动保存语义；reload_config 为幂等保底调用）"""
-    dialog = LLMSettingsDialog(self)
-
-    if dialog.exec() == QDialog.DialogCode.Accepted:
-        # 幂等保底：确保 LLM Provider 配置为最新
-        get_llm_provider().reload_config()
-    # 对话框以主窗口为父对象，exec 返回后不会自动销毁；
-    # 显式 deleteLater 释放其 C++ 对象树（含配置订阅面板），
-    # 避免多次打开累积隐藏对话框与悬挂回调
-    dialog.deleteLater()
-```
+保存交给 `ProviderDraft` 和 `LLMConfig.commit_provider()`。主窗口不为打开或关闭设置而初始化全局 LLM 服务。旧的两栏对话框仍可独立调用，见[对话框组件](dialogs.md)。
 
 #### 用量查询面板
 

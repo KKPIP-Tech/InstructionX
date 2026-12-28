@@ -12,7 +12,6 @@ from typing import List, Optional, Tuple
 from PySide6.QtWidgets import (
     QMainWindow, QMenuBar, QWidget,
     QVBoxLayout,
-    QDialog,
     QApplication, QGraphicsBlurEffect, QGraphicsScene
 )
 from PySide6.QtGui import (
@@ -37,7 +36,6 @@ from ui.dialog.font_manager_dialog import FontManagerDialog
 from ui.dialog.github_plugin_install_dialog import GitHubPluginInstallDialog
 from ui.dialog.github_key_manager_dialog import GitHubKeyManagerDialog
 from ui.dialog.language_dialog import LanguageDialog
-from ui.dialog.llm_settings import LLMSettingsDialog
 from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
@@ -63,7 +61,6 @@ from core.observability.sanitize import sanitize_text
 from core.interfaces.health import HealthSnapshot, sanitize_health_message
 from core.plugin.service_health import PluginServiceHealth
 from core.task.background_task import BackgroundTaskManager
-from core.llm.llm_provider import get_llm_provider
 from core.i18n import tr, get_language_manager
 from utils.logging_tools import LoggerManager, get_name
 from ui.uikit_theme import apply_uikit_theme, requested_theme_mode
@@ -835,22 +832,9 @@ class InstructionXMainWindow(QMainWindow):
         apply_uikit_theme(QApplication.instance(), mode)
         self._save_theme(mode)
 
-    def _open_llm_settings_dialog(self):
-        """
-        打开 LLM 设置对话框
-
-        新版对话框为自动保存语义（编辑即时落盘）；LLMProvider 具备惰性
-        刷新，此处 Accepted 后的 reload_config() 为幂等保底调用。
-        """
-        dialog = LLMSettingsDialog(self)
-
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            # 幂等保底：确保 LLM Provider 配置为最新
-            get_llm_provider().reload_config()
-        # 对话框以主窗口为父对象，exec 返回后不会自动销毁；
-        # 显式 deleteLater 释放其 C++ 对象树（含配置订阅面板），
-        # 避免多次打开累积隐藏对话框与悬挂回调
-        dialog.deleteLater()
+    def _open_llm_settings_dialog(self) -> None:
+        """AI 菜单和 Ctrl+L 共用设置窗口，只有显式保存后才刷新运行时。"""
+        self._show_settings(SettingsPage.PROVIDERS)
 
     def _open_usage_panel(self):
         """AI 菜单直达设置中的用量查询。"""

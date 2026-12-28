@@ -533,6 +533,7 @@ InstructionX/
 │   ├── native_window_frame.py # Windows 非分层宿主与 DWM 圆角/阴影，其他平台保持原路径
 │   ├── main_window.py       # 主窗口
 │   ├── title_bar.py        # 自定义标题栏
+│   ├── settings/            # 统一设置，界面、Provider、AI 用量、启动和关于按需加载
 │   ├── usage_panel/         # 用量查询面板（包：panel/kpi_card/trend_chart/history_table/formatting）
 │   ├── tray/                # 系统托盘子系统（TrayIconManager 门面 + TrayBackend 后端注册表）
 │   ├── skills_panel/        # 技能面板
@@ -551,7 +552,7 @@ InstructionX/
 │       ├── font_manager_dialog.py   # 字体管理对话框（安装/卸载/预览/系统字体回退）
 │       ├── language_dialog.py       # 界面语言选择对话框（编辑菜单「语言」打开）
 │       ├── plugin_language_dialog.py # 插件语言选择对话框（每插件语言覆盖）
-│       ├── llm_settings/        # LLM 设置对话框包（两栏：列表 + 详情，自动保存语义）
+│       ├── llm_settings/        # 兼容独立调用的两栏自动保存对话框，新设置页复用模型编辑与健康检查窗口
 │       ├── plugin_management_dialog.py  # 插件管理对话框（安装/升级/降级/卸载 + 分组与排序）
 │       ├── plugin_order_dialog.py  # 插件排序对话框（遗留，排序功能已迁入 plugin_management_dialog）
 │       ├── github_key_combo_box.py  # GitHub Key 弹层统一项高与显示后重排

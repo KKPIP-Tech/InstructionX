@@ -1,6 +1,7 @@
 """Provider 编辑期间的三路模型合并、覆写和默认模型选择。"""
 
 from copy import deepcopy
+from enum import Enum, auto
 from typing import Any
 
 from .catalog import PRESET_MODELS
@@ -11,6 +12,14 @@ from .model_schema import (
 
 _CUSTOM_MODELS = "custom_models"
 ModelEntry = dict[str, Any]
+
+
+class ModelSource(Enum):
+    """草稿正在展示的远端模型来源，用于只在来源变化时刷新列表。"""
+
+    NONE = auto()
+    SAVED = auto()
+    PENDING = auto()
 
 
 def _entries(raw: object) -> list[ModelEntry]:
@@ -28,26 +37,40 @@ class ModelDraft:
     def __init__(self, config: ProviderConfig, cached: object):
         self._config = config
         self._presets = PRESET_MODELS.get(config.preset_id or "", [])
-        self._original_url = config.base_url
+        self._original_source = self._source
         self._cached = deepcopy(_entries(cached))
         self._pending: list[ModelEntry] | None = None
-        self._pending_url = ""
+        self._pending_source: tuple[str, str] | None = None
+
+    @property
+    def _source(self) -> tuple[str, str]:
+        """不同凭据能看到的模型可能不同。来源只在内存比较，不写入缓存。"""
+        return self._config.base_url, self._config.api_key
+
+    @property
+    def source(self) -> ModelSource:
+        """向界面提供是否需要更新的状态，不向界面传递凭据。"""
+        if self.pending is not None:
+            return ModelSource.PENDING
+        if self._cached and self._source == self._original_source:
+            return ModelSource.SAVED
+        return ModelSource.NONE
 
     @property
     def pending(self) -> list[ModelEntry] | None:
-        """返回当前地址对应的显式拉取结果，None 表示不替换该实例的缓存。"""
-        return self._pending if self._pending_url == self._config.base_url else None
+        """返回当前地址和凭据对应的显式拉取结果，拒绝保存其他账号的列表。"""
+        return self._pending if self._pending_source == self._source else None
 
     def stage_fetched(self, models: list[ModelEntry]) -> None:
         """将本次获取的模型保存在草稿，改换地址后不复用。"""
         self._pending = deepcopy(_entries(models))
-        self._pending_url = self._config.base_url
+        self._pending_source = self._source
 
     @property
     def _fetched(self) -> list[ModelEntry]:
         if self.pending is not None:
             return self.pending
-        return self._cached if self._config.base_url == self._original_url else []
+        return self._cached if self.source == ModelSource.SAVED else []
 
     def entries(self, *, include_hidden: bool = False) -> list[ModelEntry]:
         """按实例覆写优先级返回规范化模型列表。可选择包含已隐藏项。"""
@@ -72,6 +95,14 @@ class ModelDraft:
     def is_catalog_model(self, model_id: str) -> bool:
         """判断指定 ID 是否来自预设或已拉取列表。"""
         return any(row.get("id") == model_id for row in (*self._presets, *self._fetched))
+
+    def differences(self, remote: list[ModelEntry]) -> tuple[dict[str, ModelEntry], list[str]]:
+        """比较远端可添加条目和仅本地可见的 ID。主动隐藏的模型不自动恢复。"""
+        local = {row["id"]: row for row in self.entries(include_hidden=True)}
+        fetched = {row["id"]: row for row in _entries(remote) if row["id"]}
+        additions = {key: row for key, row in fetched.items() if key not in local}
+        missing = [key for key in local if key not in fetched and not local[key].get("hidden")]
+        return additions, missing
 
     def _remove_override(self, model_id: str) -> None:
         """仅移除匹配 ID 的用户记录，保留其他模型及其扩展字段。"""

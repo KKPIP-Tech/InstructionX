@@ -327,7 +327,7 @@ core/
                             #   merge_model_entries 三路合并/infer_model_group
     instances.py            # Provider 实例 ID 与排序规则，旧编辑入口仍导出 generate_instance_id
     provider_draft.py / model_draft.py # 实例编辑快照、密钥归属、模型覆写，显式保存时检查同一实例冲突
-    provider_probe.py       # 只读检测草稿模型接口，短生命周期适配器，不使用缓存或内置目录冒充成功
+    provider_probe.py       # 临时适配器检测草稿模型接口，健康检查经确认后独立发出最小对话或嵌入请求
     catalog/                # 提供商预设目录（随程序发布只读）：ProviderPreset/PROVIDER_PRESETS（5 家）、
                             #   COMPATIBLE_PRESETS（5 个兼容地址模板）、PRESET_MODELS、logos/、CUSTOM_ADAPTER="openai-compatible"
     plugin_service.py       # LLMPluginService 单例：插件侧门面（ILLMService 显式实现，
@@ -383,7 +383,8 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
-  settings/                 # 编辑 → 设置，分类按需创建，AI 用量查询直达复用 UsagePanel，启动偏好与运行中显示动作分离
+  settings/                 # 编辑 → 设置，按需加载界面、Provider、AI 用量查询、启动、关于五页
+    providers/              # Ctrl+L 直达，逐实例草稿显式保存，地址或密钥变化丢弃旧请求，详见 docs/ui/settings.md
   window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
@@ -440,9 +441,10 @@ ui/                         # 界面层
                               #   选中即 LanguageManager.set_language 实时切换）
     plugin_language_dialog.py # 插件语言选择对话框（「跟随框架（默认）」+ 插件实际提供的语言，
                               #   经 set_plugin_language 持久化每插件语言覆盖）
-    llm_settings/           # LLM 设置对话框包：dialog 主壳 + provider_list_panel/provider_detail_panel/
+    llm_settings/           # 保留独立的 LLM 设置对话框及其自动保存行为，主菜单改走 settings/providers/
+                            #   dialog 主壳 + provider_list_panel/provider_detail_panel/
                             #   model_section/provider_editor_dialog/model_edit_dialog/
-                            #   health_check_dialog/sync_models_dialog + workers/theme/icons/widgets/
+                            #   health_check_dialog/snapshot_checks/sync_models_dialog + workers/theme/icons/widgets/
                             #   constants/feedback（自动保存语义；Theme token 实时取自 UIKit 令牌，
                             #   apply_dialog_theme 经 theme_changed 实时跟随应用主题）
 utils/
