@@ -16,6 +16,7 @@ from core.i18n import tr
 from core.interfaces import CommandResult, CommandStatus
 from core.observability.sanitize import sanitize_text
 from ui.shortcuts.actions import WindowActions
+from ui.shortcuts.catalog import Catalog
 from ui.shortcuts.mount import WorkspaceMount
 from ui.shortcuts.workspace_menu import WorkspaceMenu
 from utils.logging_tools import LoggerManager, get_name
@@ -41,6 +42,7 @@ class ShortcutService(QObject):
     """每个窗口一个服务。命令后端在插件加载前就绪，只有挂载后才开放执行。"""
 
     changed = Signal()
+    catalog_changed = Signal()
     completed = Signal(object, str, object)
 
     def __init__(self, actions: WindowActions) -> None:
@@ -52,6 +54,7 @@ class ShortcutService(QObject):
         self._notice: Notification | None = None
         post = partial(_send, ref(self))
         self.registry = CommandRegistry(post)
+        self.catalog = Catalog(actions, self.registry)
         self.mount = WorkspaceMount(self, self.registry)
         callbacks = Callbacks(self.mount.root_for, self.refresh, post, self._feedback, self._log_error)
         self.runner = CommandRunner(self.registry, callbacks)
@@ -91,33 +94,51 @@ class ShortcutService(QObject):
             return
         self._refreshing = True
         try:
+            self.mount.validate()
             self.runner.retire()
-            page = self.mount.current
-            if page is not None and not self.registry.active(page.owner):
-                self.mount.clear()
-                page = None
-            entries = self.registry.entries(page.owner) if page else ()
-            entry = next((item for item in entries if item.id == SAVE), None)
-            target = Target(page.owner, page.revision, SAVE, entry.serial) if entry else None
-            refusal = self.runner.refusal(target) if target else Refusal.UNAVAILABLE
-            if page is not self.mount.current or refusal == Refusal.STALE_TARGET:
+            changed = self.catalog.sync()
+            states = self._states()
+            if states is None or self.catalog.revision != self.registry.revision:
                 QTimer.singleShot(0, self, self.refresh)
                 return
+            target, refusal = states.pop(SAVE, (None, Refusal.UNAVAILABLE))
             self.menu.update_save(target, refusal)
+            self.menu.update_operations(states, self.catalog.captions)
             self._install()
+            if changed:
+                self.catalog_changed.emit()
         finally:
             self._refreshing = False
 
+    def _states(self) -> dict[str, tuple[Target, Refusal | None]] | None:
+        """只求当前页面的可用性，回调换页或撤销任一条目时丢弃整份旧计划。"""
+        page = self.mount.current
+        states = {}
+        if page is None:
+            return states
+        for entry in self.registry.entries(page.owner):
+            target = Target(page.owner, page.revision, entry.id, entry.serial)
+            refusal = self.runner.refusal(target)
+            if page is not self.mount.current or refusal == Refusal.STALE_TARGET or self._closed:
+                return None
+            states[entry.id] = (target, refusal)
+        return states
+
     def _install(self) -> None:
-        bindings = {key: item.defaults for key, item in self.actions.commands.items()
-                    if self.actions.actions[key].isEnabled()}
+        page = self.mount.current
+        available = self.catalog.keymap.scene(page.owner.plugin_id if page else None)
+        bindings = {key: available[key] for key, action in self.actions.actions.items()
+                    if key in available and action.isEnabled()}
         self.actions.install(bindings)
 
     @Slot()
     def retranslate(self) -> None:
         """响应语言切换，保留命令与待处理请求。"""
-        if self.menu is not None:
+        if self.menu is not None and not self._closed:
             self.menu.retranslate()
+            self.catalog.sync(language=True)
+            self.refresh()
+            self.catalog_changed.emit()
 
     @staticmethod
     def _log_error(target: Target, reason: str) -> None:

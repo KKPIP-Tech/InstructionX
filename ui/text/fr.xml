@@ -914,5 +914,6 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="success">Opération terminée.</text>
     <text key="unchanged">Aucune modification à enregistrer.</text>
     <text key="failed">Échec. Vérifiez l’extension et les droits d’écriture, puis réessayez.</text>
+    <text key="operations">Actions de l’extension active</text>
   </group>
 </texts>

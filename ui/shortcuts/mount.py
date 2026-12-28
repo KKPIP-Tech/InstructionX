@@ -60,6 +60,12 @@ class WorkspaceMount(QObject):
             and area.work_layout.indexOf(root) >= 0
         )
 
+    def validate(self) -> None:
+        """重查生命周期和布局关系，处理移除布局项但未发出隐藏事件的宿主操作。"""
+        page = self.current
+        if page and (not self._registry.active(page.owner) or not self._valid(page.root(), page.revision)):
+            self.clear()
+
     def root_for(self, target: Target) -> QWidget | None:
         """核对目标的 owner 和挂载版本，返回现有根。绝不再次调用插件的 get_widget。"""
         page = self.current

@@ -1,5 +1,6 @@
 """按插件安装 ID 和加载代次隔离桌面命令，声明成功前不向窗口发布。"""
 
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -12,6 +13,9 @@ from core.interfaces.i_commands import CommandOwner, Handler, Predicate, Registr
 from core.interfaces.i_plugin import IPlugin
 
 
+_LOCAL_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+
+
 @dataclass(frozen=True, slots=True)
 class Entry:
     """宿主内部的不可变注册项，序号隔离同一代次中先撤销再声明的回调。"""
@@ -20,6 +24,9 @@ class Entry:
     serial: int
     handler: Handler
     enabled_when: Predicate | None
+    title: str = ""
+    title_key: tuple[str, str] | None = None
+    defaults: tuple[str, ...] = ()
 
 
 class _Handle:
@@ -53,6 +60,27 @@ class PluginCommands:
         """声明保存处理器与可选谓词，重复抛 ValueError，加载结束后抛 RuntimeError。"""
         return self._current().add(SAVE, handler, enabled_when)
 
+    def register(self, local_id: str, *, title: str, handler: Handler,
+                 title_key: tuple[str, str] | None = None,
+                 default_bindings: tuple[str, ...] = (),
+                 enabled_when: Predicate | None = None) -> Registration:
+        """声明本地操作，完整 ID 由宿主分配。键位非法时仍保留菜单入口。"""
+        if not isinstance(local_id, str) or not _LOCAL_ID.fullmatch(local_id):
+            raise ValueError("本地命令 ID 必须是独立的标识符")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("命令需要非空标题")
+        if title_key is not None and not self._is_title_key(title_key):
+            raise ValueError("翻译标识需要非空的语言组和键名")
+        if not isinstance(default_bindings, (tuple, list)) or not all(isinstance(key, str) for key in default_bindings):
+            raise TypeError("默认按键应为完整按键序列组成的列表或元组")
+        batch = self._current()
+        command_id = f"plugin/{batch.owner.plugin_id}/{local_id}"
+        return batch.add(command_id, handler, enabled_when, title.strip(), title_key, tuple(default_bindings))
+
+    @staticmethod
+    def _is_title_key(key: tuple[str, str]) -> bool:
+        return isinstance(key, tuple) and len(key) == 2 and all(isinstance(p, str) and p.strip() for p in key)
+
     def invalidate(self) -> None:
         """请求刷新当前代次的可用状态，晚到的旧实例通知自动忽略。"""
         batch = self._batch()
@@ -72,7 +100,9 @@ class Batch:
         self._serial = count(1)
         self._closed = False
 
-    def add(self, command_id: str, handler: Handler, predicate: Predicate | None) -> Registration:
+    def add(self, command_id: str, handler: Handler, predicate: Predicate | None,
+            title: str = "", title_key: tuple[str, str] | None = None,
+            defaults: tuple[str, ...] = ()) -> Registration:
         """仅暂存期可追加可调用的处理器，返回按序号撤销的句柄。"""
         with self._registry.lock:
             if self._closed or self.instance is not None:
@@ -81,7 +111,7 @@ class Batch:
                 raise ValueError("重复声明插件命令")
             if not callable(handler) or predicate is not None and not callable(predicate):
                 raise TypeError("命令处理器和可用条件必须可调用")
-            entry = Entry(command_id, next(self._serial), handler, predicate)
+            entry = Entry(command_id, next(self._serial), handler, predicate, title, title_key, defaults)
             self._entries[command_id] = entry
             return _Handle(self, entry)
 
@@ -92,6 +122,8 @@ class Batch:
             if entry is None or entry.serial != serial:
                 return
             del self._entries[command_id]
+            if self.instance is not None:
+                self._registry.revision += 1
         self.refresh()
 
     def refresh(self) -> None:
@@ -124,6 +156,7 @@ class CommandRegistry:
 
     def __init__(self, changed: Callable[[], None]) -> None:
         self.changed = changed
+        self.revision = 0
         self.lock = RLock()
         self._generation = count(1)
         self._loading: set[Batch] = set()
@@ -153,6 +186,13 @@ class CommandRegistry:
         if previous is not None:
             previous.close()
         self._active[key] = batch
+        self.revision += 1
+
+    def published(self) -> tuple[tuple[CommandOwner, IPlugin, tuple[Entry, ...]], ...]:
+        """在锁内取得各代次的当前声明。调用方只提取展示值，不长期保留回调和实例。"""
+        with self.lock:
+            return tuple((batch.owner, batch.instance, batch.entries())
+                         for batch in self._active.values() if batch.instance is not None)
 
     def active(self, owner: CommandOwner) -> bool:
         """核实该代次仍处于已发布状态，无命令的只读插件也有独立代次。"""
@@ -178,6 +218,7 @@ class CommandRegistry:
             if not batch or batch.instance is not instance:
                 return
             del self._active[plugin_id]
+            self.revision += 1
             batch.close()
         self.changed()
 
@@ -190,4 +231,5 @@ class CommandRegistry:
                 batch.close()
             self._loading.clear()
             self._active.clear()
+            self.revision += 1
         self.changed()

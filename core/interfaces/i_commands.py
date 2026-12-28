@@ -75,6 +75,17 @@ class IPluginCommands(Protocol):
         """在构造或加载期间声明保存回调和可用条件，重复声明抛出 ValueError。"""
         ...
 
+    def register(self, local_id: str, *, title: str, handler: Handler,
+                 title_key: tuple[str, str] | None = None,
+                 default_bindings: tuple[str, ...] = (),
+                 enabled_when: Predicate | None = None) -> Registration:
+        """声明插件本地命令，返回撤销句柄。重复或非法标识与空标题抛出 ValueError。
+
+        local_id 在同一安装内稳定。title 为回退标题，title_key 是插件语言组和键。
+        default_bindings 的每项为完整可移植序列。handler 仅在 enabled_when 允许时执行。
+        """
+        ...
+
     def invalidate(self) -> None:
         """请求 GUI 线程重新计算当前插件的可用状态，不会执行命令。"""
         ...

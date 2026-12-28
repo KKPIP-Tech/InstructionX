@@ -869,5 +869,6 @@ Correlation ID: {correlation_id}]]></text>
     <text key="success">Operation completed.</text>
     <text key="unchanged">No changes to save.</text>
     <text key="failed">Operation failed. Check the plugin and write permissions, then retry.</text>
+    <text key="operations">Current plugin actions</text>
   </group>
 </texts>
