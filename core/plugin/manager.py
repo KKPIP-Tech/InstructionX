@@ -12,6 +12,7 @@ import shutil
 import inspect
 import traceback
 import importlib
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -44,6 +45,7 @@ from .plugin_startup import (
     is_plugin_candidate,
     read_plugin_descriptor,
 )
+from core.interfaces.i_command_backend import ICommandBackend
 from core.interfaces.plugin_services import PluginServices
 from core.interfaces.i_llm_service import ILLMService
 from core.font import get_font_manager
@@ -131,10 +133,9 @@ class PluginManager:
         self._plugin_registry: Dict[str, IPlugin] = {}  # plugin_id -> plugin
         self._plugin_name_to_id: Dict[str, str] = {}    # plugin_name -> plugin_id
 
-        # 回执只在当前注册代次内有效，避免卸载回调重入和热重载重复释放。
+        # 回执和桌面命令按注册代次隔离，二者都不进入跨插件 API 注册表。
         self._release_reports: dict[str, ResourceReleaseReport] = {}
-
-        # API 注册表：存储插件暴露的方法
+        self._command_backend: ICommandBackend | None = None
         self._api_registry: Dict[str, PluginAPI] = {}
 
         # 插件目录路径
@@ -160,6 +161,19 @@ class PluginManager:
 
         # 日志管理器
         self._logger = LoggerManager()
+
+    def bind_command_backend(self, backend: ICommandBackend | None) -> None:
+        """桌面宿主在加载前连接可选后端。更换后端时旧声明不迁移、不重跑加载回调。"""
+        if self._command_backend is backend:
+            return
+        if self._command_backend is not None:
+            self._command_backend.clear()
+        self._command_backend = backend
+
+    def _freeze_commands(self, plugin_id: str, plugin: IPlugin) -> None:
+        """使回收期间重入的命令在访问旧插件前失效。"""
+        if self._command_backend is not None:
+            self._command_backend.revoke(plugin_id, plugin)
 
     def _create_plugin_services(self, plugin_id: str) -> PluginServices:
         """创建服务容器；失败保留旧 None 兼容语义并记录显式健康状态。"""
@@ -283,6 +297,7 @@ class PluginManager:
         self._release_reports[plugin_id] = ResourceReleaseReport(
             plugin_id, False, errors=["插件回收中"]
         )
+        self._freeze_commands(plugin_id, plugin)
         cleanup = PluginCleanup()
         cleanup.run("任务取消", lambda: cleanup.cancel_tasks(plugin))
         if DataProvider._instance is not None:
@@ -297,6 +312,8 @@ class PluginManager:
 
     def shutdown_plugins(self) -> List[ResourceReleaseReport]:
         """卸载全部插件并清空运行时注册表，返回逐插件回收报告。"""
+        if self._command_backend is not None:
+            self._command_backend.clear()
         reports = [
             self.release_plugin_resources(plugin_id)
             for plugin_id in list(self._plugin_registry)
@@ -307,6 +324,8 @@ class PluginManager:
         self._plugin_name_to_id.clear()
         self._api_registry.clear()
         self._release_reports.clear()
+        if self._command_backend is not None:
+            self._command_backend.clear()
         return reports
 
     def load_official_plugins(self) -> List[IPlugin]:
@@ -398,20 +417,28 @@ class PluginManager:
         plugin_id = PluginIdentity(plugin_dir).load_or_create_id()
         get_language_manager().register_plugin_texts(plugin_id, plugin_dir)
         services = self._create_plugin_services(plugin_id)
-        plugin_instance = self._create_plugin_instance(plugin_class, services)
-        plugin_instance._plugin_dir = plugin_dir
-        plugin_instance._plugin_id = plugin_id
-        plugin_instance._services = services
-        with correlation_scope(plugin_id=plugin_id):
-            plugin_instance.on_plugin_loaded()
-            self._register_loaded_plugin(plugin_instance, plugin_id)
-            self._auto_register_plugin_api(plugin_dir, plugin_id)
-            get_framework_event_journal().record(
-                FrameworkEventType.PLUGIN_LOADED,
-                plugin_id,
-                details={"plugin_id": plugin_id},
-            )
-        return plugin_instance
+        backend = self._command_backend
+        with backend.loading(plugin_id) if backend is not None else nullcontext() as batch:
+            if batch is not None:
+                services.commands = batch.commands
+            instance = self._create_plugin_instance(plugin_class, services)
+            instance._plugin_dir = plugin_dir
+            instance._plugin_id = plugin_id
+            instance._services = services
+            with correlation_scope(plugin_id=plugin_id):
+                instance.on_plugin_loaded()
+                self._register_loaded_plugin(instance, plugin_id)
+                self._auto_register_plugin_api(plugin_dir, plugin_id)
+                get_framework_event_journal().record(
+                    FrameworkEventType.PLUGIN_LOADED,
+                    plugin_id,
+                    details={"plugin_id": plugin_id},
+                )
+            # API 和观察者可能重入卸载，不能在它们返回时复活失效实例。
+            if batch is not None and self.get_plugin_by_id(plugin_id) is instance:
+                if plugin_id not in self._release_reports:
+                    batch.publish(instance)
+        return instance
 
     @staticmethod
     def _create_plugin_instance(plugin_class, services) -> IPlugin:
@@ -434,6 +461,9 @@ class PluginManager:
                 f'{previous_id} overwritten by {plugin_id}',
             )
         plugin_instance._plugin_name = plugin_name
+        previous = self._plugin_registry.get(plugin_id)
+        if previous is not None and previous is not plugin_instance:
+            self._freeze_commands(plugin_id, previous)
         self._release_reports.pop(plugin_id, None)
         self._plugin_registry[plugin_id] = plugin_instance
         self._plugin_name_to_id[plugin_name] = plugin_id
@@ -601,17 +631,8 @@ class PluginManager:
                 get_name(),
                 f'Plugin id "{plugin_id}" already registered, replacing old instance'
             )
-            old_name = getattr(old_plugin, 'plugin_name', None)
-            if old_name:
-                self.unregister_plugin(old_name)
-            else:
-                self._plugin_registry.pop(plugin_id, None)
-                # 旧实例 plugin_name 为 None 时 unregister_plugin 无法按名称清理，
-                # 需显式从官方/第三方插件列表移除，避免残留失效实例
-                if old_plugin in self._official_plugins:
-                    self._official_plugins.remove(old_plugin)
-                if old_plugin in self._thirdparty_plugins:
-                    self._thirdparty_plugins.remove(old_plugin)
+            # 同名的另一个插件可能已占用名称索引，替换必须始终按实例身份进行。
+            self._forget_instance(plugin_id, old_plugin)
         self._release_reports.pop(plugin_id, None)
         self._plugin_registry[plugin_id] = plugin
         self._plugin_name_to_id[plugin.plugin_name] = plugin_id
@@ -630,14 +651,11 @@ class PluginManager:
         plugin_id = self._plugin_name_to_id.get(plugin_name)
         if not plugin_id:
             return
-        self._release_reports.pop(plugin_id, None)
-        plugin = self._plugin_registry.pop(plugin_id, None)
-        self._plugin_name_to_id.pop(plugin_name, None)
-        if plugin:
-            if plugin in self._official_plugins:
-                self._official_plugins.remove(plugin)
-            if plugin in self._thirdparty_plugins:
-                self._thirdparty_plugins.remove(plugin)
+        plugin = self._plugin_registry.get(plugin_id)
+        if plugin is not None:
+            self._forget_instance(plugin_id, plugin)
+        else:
+            self._plugin_name_to_id.pop(plugin_name, None)
 
     # ==================== 插件卸载 ====================
 
@@ -746,13 +764,18 @@ class PluginManager:
 
     def _detach_plugin(self, plugin: IPlugin) -> None:
         """把插件实例从运行时表移除（卸载与移动共用）"""
-        self._release_reports.pop(plugin.plugin_id, None)
-        self._plugin_registry.pop(plugin.plugin_id, None)
-        self._plugin_name_to_id.pop(plugin.plugin_name, None)
-        if plugin in self._official_plugins:
-            self._official_plugins.remove(plugin)
-        if plugin in self._thirdparty_plugins:
-            self._thirdparty_plugins.remove(plugin)
+        self._forget_instance(plugin.plugin_id, plugin)
+
+    def _forget_instance(self, plugin_id: str, plugin: IPlugin) -> None:
+        """仅移除指定实例的运行时记录，不覆盖回调安装的新实例或同名插件。"""
+        self._freeze_commands(plugin_id, plugin)
+        if self._plugin_registry.get(plugin_id) is plugin:
+            self._release_reports.pop(plugin_id, None)
+            self._plugin_registry.pop(plugin_id, None)
+            if self._plugin_name_to_id.get(plugin.plugin_name) == plugin_id:
+                self._plugin_name_to_id.pop(plugin.plugin_name, None)
+        for plugins in (self._official_plugins, self._thirdparty_plugins):
+            plugins[:] = [item for item in plugins if item is not plugin]
 
     def _move_plugin_directory(self, source: Path, target: Path) -> str:
         """移动插件目录；返回空串表示成功，否则返回中文失败原因"""

@@ -1,0 +1,155 @@
+"""在主窗口组装命令表、工作区目标与异步结果投递。"""
+
+from concurrent.futures import Future
+from functools import partial
+from weakref import ReferenceType, ref
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtWidgets import QMenu
+from shiboken6 import isValid
+
+from InstructionX_UIKit.components import Notification
+from core.commands.builtins import SAVE
+from core.commands.registry import CommandRegistry
+from core.commands.runner import Callbacks, CommandRunner, Refusal, Target
+from core.i18n import tr
+from core.interfaces import CommandResult, CommandStatus
+from core.observability.sanitize import sanitize_text
+from ui.shortcuts.actions import WindowActions
+from ui.shortcuts.mount import WorkspaceMount
+from ui.shortcuts.workspace_menu import WorkspaceMenu
+from utils.logging_tools import LoggerManager, get_name
+
+
+def _send(receiver: ReferenceType["ShortcutService"], *args: object) -> None:
+    """仅持有 Qt 接收方弱引用，工作线程不访问窗口状态。退出后投递自然失效。"""
+    service = receiver()
+    if service is None or not isValid(service):
+        return
+    try:
+        if args:
+            service.completed.emit(*args)
+        else:
+            service.changed.emit()
+    except RuntimeError:
+        # emit 与窗口析构可以并发。只有接收方确实已被释放时才能忽略。
+        if isValid(service):
+            raise
+
+
+class ShortcutService(QObject):
+    """每个窗口一个服务。命令后端在插件加载前就绪，只有挂载后才开放执行。"""
+
+    changed = Signal()
+    completed = Signal(object, str, object)
+
+    def __init__(self, actions: WindowActions) -> None:
+        super().__init__(actions.window)
+        self.actions = actions
+        self.menu: WorkspaceMenu | None = None
+        self._closed = False
+        self._refreshing = False
+        self._notice: Notification | None = None
+        post = partial(_send, ref(self))
+        self.registry = CommandRegistry(post)
+        self.mount = WorkspaceMount(self, self.registry)
+        callbacks = Callbacks(self.mount.root_for, self.refresh, post, self._feedback, self._log_error)
+        self.runner = CommandRunner(self.registry, callbacks)
+        self.completed.connect(self._complete, Qt.ConnectionType.QueuedConnection)
+        self.changed.connect(self.refresh)
+        self.mount.changed.connect(self._mount_changed)
+
+    def attach(self, edit: QMenu) -> None:
+        """接入已有编辑菜单，保留其他框架动作的身份和顺序。"""
+        self.menu = WorkspaceMenu(edit, self.actions)
+        self.menu.requested.connect(self._action_requested)
+        edit.aboutToShow.connect(self.refresh)
+        self.refresh()
+
+    @Slot(object)
+    def _action_requested(self, target: Target) -> None:
+        if not self._closed and self.actions.window.isVisible():
+            self.runner.dispatch(target, "action")
+
+    @Slot(object, str, object)
+    def _complete(self, target: Target, request: str, future: Future[CommandResult]) -> None:
+        self.runner.complete(target, request, future)
+
+    @Slot()
+    def _mount_changed(self) -> None:
+        if self._notice is not None and isValid(self._notice):
+            self._notice.close()
+        self._notice = None
+        self.refresh()
+
+    @Slot()
+    def refresh(self) -> None:
+        """只核验当前页面。谓词能切页，重入时外层计划必须丢弃。"""
+        if self._closed or self.menu is None:
+            return
+        if self._refreshing:
+            return
+        self._refreshing = True
+        try:
+            self.runner.retire()
+            page = self.mount.current
+            if page is not None and not self.registry.active(page.owner):
+                self.mount.clear()
+                page = None
+            entries = self.registry.entries(page.owner) if page else ()
+            entry = next((item for item in entries if item.id == SAVE), None)
+            target = Target(page.owner, page.revision, SAVE, entry.serial) if entry else None
+            refusal = self.runner.refusal(target) if target else Refusal.UNAVAILABLE
+            if page is not self.mount.current or refusal == Refusal.STALE_TARGET:
+                QTimer.singleShot(0, self, self.refresh)
+                return
+            self.menu.update_save(target, refusal)
+            self._install()
+        finally:
+            self._refreshing = False
+
+    def _install(self) -> None:
+        bindings = {key: item.defaults for key, item in self.actions.commands.items()
+                    if self.actions.actions[key].isEnabled()}
+        self.actions.install(bindings)
+
+    @Slot()
+    def retranslate(self) -> None:
+        """响应语言切换，保留命令与待处理请求。"""
+        if self.menu is not None:
+            self.menu.retranslate()
+
+    @staticmethod
+    def _log_error(target: Target, reason: str) -> None:
+        LoggerManager().error(get_name(), f"桌面命令 {target.command_id} 执行异常，类型 {reason}")
+
+    def _feedback(self, target: Target, result: CommandResult) -> None:
+        """只反馈已确认的业务终态，不显示原始异常、过期结果或取消提示。"""
+        status = result.status
+        if status == CommandStatus.CANCELLED or self._closed:
+            return
+        if status == CommandStatus.FAILED:
+            LoggerManager().error(get_name(), f"插件报告桌面命令 {target.command_id} 失败")
+        if not self.actions.window.isVisible():
+            return
+        display = {
+            CommandStatus.SUCCESS: (Notification.success, tr("shortcuts", "success")),
+            CommandStatus.NO_CHANGES: (Notification.info, tr("shortcuts", "unchanged")),
+            CommandStatus.FAILED: (Notification.error, tr("shortcuts", "failed")),
+        }
+        notify, fallback = display[status]
+        message = sanitize_text(result.message) if isinstance(result.message, str) else ""
+        title = self.actions.actions[target.command_id].text()
+        self._notice = notify(self.actions.window, title, message or fallback)
+
+    def close(self) -> None:
+        """首先拒绝新请求，随后解除窗口绑定并销毁旧声明，后台写入由原生命周期处理。"""
+        if self._closed:
+            return
+        self._closed = True
+        self.runner.close()
+        self.mount.clear()
+        self.registry.clear()
+        self.actions.install({})
+        for action in self.actions.actions.values():
+            action.setEnabled(False)

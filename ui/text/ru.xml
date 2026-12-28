@@ -894,4 +894,11 @@ ID корреляции: {correlation_id}]]></text>
     <text key="probe.timeout">Время ожидания истекло. Проверьте состояние сервиса и повторите попытку.</text>
     <text key="probe.unsupported">Сервис не предоставляет список моделей. Добавьте модели вручную.</text>
   </group>
+  <group name="shortcuts">
+    <text key="save">Сохранить текущую работу</text>
+    <text key="busy">Ожидание предыдущей операции. При задержке проверьте состояние записи.</text>
+    <text key="success">Операция выполнена.</text>
+    <text key="unchanged">Нет изменений для сохранения.</text>
+    <text key="failed">Сбой операции. Проверьте плагин и права на запись и повторите попытку.</text>
+  </group>
 </texts>

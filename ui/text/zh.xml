@@ -863,4 +863,11 @@
     <text key="probe.timeout">请求超时。请检查服务状态后重试。</text>
     <text key="probe.unsupported">该服务不支持获取模型列表，请手动添加模型。</text>
   </group>
+  <group name="shortcuts">
+    <text key="save">保存当前工作</text>
+    <text key="busy">正在等待上一次操作结束。若长时间未完成，请先核实写入状态。</text>
+    <text key="success">操作已完成。</text>
+    <text key="unchanged">没有需要保存的更改。</text>
+    <text key="failed">操作未完成，请检查插件状态和写入权限后重试。</text>
+  </group>
 </texts>

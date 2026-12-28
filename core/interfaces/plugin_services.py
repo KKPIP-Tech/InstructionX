@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .i_commands import IPluginCommands
     from .i_llm_service import ILLMService
     from core.data import DataProvider
     from core.task import BackgroundTaskManager
@@ -65,3 +66,5 @@ class PluginServices:
     localization: Optional["ILocalizationFacade"] = field(default=None)
     # 插件自身健康与指标门面，可选追加字段保持既有构造调用兼容
     observability: Optional["PluginObservability"] = field(default=None)
+    # 仅桌面宿主在一次插件加载期间提供，无 GUI 或旧构造调用无需改动。
+    commands: Optional["IPluginCommands"] = field(default=None)

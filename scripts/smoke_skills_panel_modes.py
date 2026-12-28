@@ -378,10 +378,12 @@ def check_menu() -> None:
     assert window.menuBar().actions() == [window._menu_edit.menuAction()]
     actions = [item for item in window._menu_edit.actions() if not item.isSeparator()]
     assert actions == [
-        window._action_plugin_manage, window._action_github_keys, window._action_github_install,
+        window._shortcuts.menu.save, window._action_plugin_manage, window._action_github_keys, window._action_github_install,
         window._display_actions.full_screen, window._display_actions.skills_visible,
         window._action_settings,
     ]
+    assert not window._shortcuts.menu.save.isEnabled()
+    assert not window._shortcuts.menu.save.shortcuts()
     assert not window._action_settings.isCheckable()
     density = _open_density(window)
     assert density.current() == COMPACT_INDEX
