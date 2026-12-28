@@ -1,7 +1,7 @@
 """主窗口显示选项，菜单和快捷键共用同一个动作。"""
 
 from PySide6.QtCore import QMargins, QObject, Qt, Slot
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QLayout, QMainWindow, QMenu, QWidget
 
 from core.i18n import tr
@@ -17,20 +17,15 @@ class WindowDisplayActions(QObject):
         self._layout = layout
         self._windowed_margins: QMargins | None = None
         self._restore_maximized = False
-        self.full_screen = self._toggle_action(Qt.Key.Key_F11, checked=False)
+        self.full_screen = self._toggle_action(checked=False)
         self.full_screen.triggered.connect(self._set_full_screen)
-        self.skills_visible = self._toggle_action(Qt.Key.Key_F12, checked=True)
+        self.skills_visible = self._toggle_action(checked=True)
 
-    def _toggle_action(self, key: Qt.Key, *, checked: bool) -> QAction:
-        """创建窗口级开关，长按功能键只触发一次，子对话框不接管主窗口快捷键。"""
+    def _toggle_action(self, *, checked: bool) -> QAction:
+        """只管理开关状态，按键和长按策略由窗口命令表统一安装。"""
         action = QAction(self)
         action.setCheckable(True)
         action.setChecked(checked)
-        action.setShortcut(QKeySequence(key))
-        action.setShortcutContext(Qt.ShortcutContext.WindowShortcut)
-        action.setAutoRepeat(False)
-        # 全屏会隐藏承载菜单的标题栏，快捷键仍须由可见的主窗口接收。
-        self._window.addAction(action)
         return action
 
     def add_to_menu(self, menu: QMenu) -> None:
