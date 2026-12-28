@@ -33,7 +33,27 @@ def settings_style() -> str:
             border: 1px solid {T("color.border")}; border-radius: {CARD_RADIUS}px;
             background: {T("color.bg.elevated")};
         }}
-    """ + _provider_style()
+    """ + _provider_style() + _shortcut_style()
+
+
+def _shortcut_style() -> str:
+    """键帽、录制焦点和提示只应用于设置窗口。"""
+    return f"""
+        QWidget#shortcutDetails {{ background: transparent; }}
+        QLabel#shortcutKeys {{
+            background: {T("color.bg.subtle")}; color: {T("color.text.primary")};
+            border: 1px solid {T("color.border")}; border-radius: {T("radius.md")}px;
+            padding: 4px 6px; font-weight: 600;
+        }}
+        QLabel#shortcutEmpty {{ color: {T("color.text.secondary")}; }}
+        QLabel#shortcutWarning {{ color: {T("color.warning")}; }}
+        QPushButton#shortcutCapture:focus {{
+            border: 1px solid {T("color.focus")}; background: {T("color.primary.subtle")};
+        }}
+        QFrame#shortcutFooter {{
+            background: {T("color.bg.base")}; border-top: 1px solid {T("color.border.subtle")};
+        }}
+    """
 
 
 def _provider_style() -> str:

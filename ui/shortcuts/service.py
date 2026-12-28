@@ -49,6 +49,7 @@ class ShortcutService(QObject):
 
     changed = Signal()
     catalog_changed = Signal()
+    availability_changed = Signal()
     panel_hint_changed = Signal(str)
     completed = Signal(object, str, object)
 
@@ -140,6 +141,8 @@ class ShortcutService(QObject):
             self._install()
             if changed:
                 self.catalog_changed.emit()
+            else:
+                self.availability_changed.emit()
         finally:
             self._refreshing = False
 
