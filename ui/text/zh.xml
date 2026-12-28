@@ -776,5 +776,19 @@
     <text key="third_party">第三方组件与 MiSans 字体</text>
     <text key="license.error">无法读取 LICENSE 文件，请检查框架文件是否完整。</text>
     <text key="unsaved">更改已应用，但未能保存。请检查数据目录的写入权限后重试。</text>
+    <text key="startup">启动设置</text>
+    <text key="startup.note">下次启动时生效。F11 和 F12 只切换当前窗口。</text>
+    <text key="startup.fullscreen">启动时全屏</text>
+    <text key="startup.skills">启动时显示技能面板</text>
+    <text key="startup.f11">全屏隐藏标题栏和菜单，按 F11 可恢复。</text>
+    <text key="startup.f12">隐藏后可按 F12 或点击空白工作区的链接恢复。</text>
+    <text key="startup.workspace">插件工作区</text>
+    <text key="startup.full">全屏</text>
+    <text key="startup.normal">普通窗口</text>
+    <text key="startup.visible">显示技能面板</text>
+    <text key="startup.hidden">隐藏技能面板</text>
+    <text key="startup.preview">下次启动 · {mode} · {panel}</text>
+    <text key="startup.error">启动设置未保存。请检查数据目录的写入权限后重试。</text>
+    <text key="version">版本 {version}</text>
   </group>
 </texts>

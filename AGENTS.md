@@ -246,6 +246,7 @@ setup_text/                 # 旧版脚本向导的中英双语文案（保留�
 core/
   __init__.py               # PEP-562 惰性导出，避免 import core 时拉起 PySide6
   version.py                # VERSION 常量（版本单一来源）
+  display_preferences.py    # 启动全屏与技能面板可见性，缺省普通窗口并显示面板，F11/F12 不回写
   application_lifecycle.py  # 应用关闭协调器：外部调用/任务/MCP/插件/LLM/存储/UI 顺序与全局截止期报告
   external_watchdog.py      # 独立 watchdog：严格心跳校验、仅执行显式退出/重启配置、Windows 有界终止
   process_control.py        # 跨平台进程存活与终止原语：Windows 原生退出码和等待句柄

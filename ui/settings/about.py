@@ -7,7 +7,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QTextBrowser, QVBoxLayout, QWidget
 
 from core.i18n import tr
-from core.version import get_instructionx_version_display
+from core.version import get_instructionx_version_string
 from InstructionX_UIKit.components import Dialog
 from utils.logging_tools import LoggerManager, get_name
 
@@ -42,6 +42,7 @@ class AboutPage(PageBody):
         self._credits = label(self.content, secondary=True)
         self.rows.addWidget(self._statement)
         self.rows.addWidget(self._credits)
+        self.rows.addStretch(1)
         self.update_button.clicked.connect(self.update_requested)
         self.components_button.clicked.connect(self.components_requested)
         self.license_button.clicked.connect(self._show_license)
@@ -65,7 +66,6 @@ class AboutPage(PageBody):
         product.setObjectName("settingsProduct")
         product.setText("InstructionX - CE")
         self.version = label(self.content, secondary=True)
-        self.version.setText(get_instructionx_version_display())
         titles.addWidget(product)
         titles.addWidget(self.version)
         identity.addLayout(titles, 1)
@@ -75,6 +75,7 @@ class AboutPage(PageBody):
     def retranslate_ui(self) -> None:
         """就地更新版本操作和署名文案。"""
         self.set_header(tr("dialog_about", "window.title"))
+        self.version.setText(tr("settings", "version", version=get_instructionx_version_string()))
         self._updates.set_text(tr("settings", "updates"), tr("settings", "updates.note"))
         self.update_button.setText(tr("dialog_update", "title"))
         self._license.set_text(tr("settings", "license"))

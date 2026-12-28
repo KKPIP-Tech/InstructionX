@@ -89,7 +89,7 @@ def main() -> None:
     main_window = InstructionXMainWindow()
     # 图标路径基于 main.py 所在目录推导，避免相对 CWD 失效
     main_window.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / "ui" / "logo.ico")))
-    main_window.show()
+    main_window.show_at_startup()
 
     # 强制立即处理事件，显示启动画面
     application.processEvents()

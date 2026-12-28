@@ -807,5 +807,19 @@ ID корреляции: {correlation_id}]]></text>
     <text key="third_party">Сторонние компоненты и шрифт MiSans</text>
     <text key="license.error">Не удалось прочитать LICENSE. Проверьте комплектность файлов платформы.</text>
     <text key="unsaved">Изменения применены, но не сохранены. Проверьте права записи в папку данных и повторите попытку.</text>
+    <text key="startup">Запуск</text>
+    <text key="startup.note">Изменения вступят в силу при следующем запуске. F11 и F12 действуют только в текущем окне.</text>
+    <text key="startup.fullscreen">Запускать на весь экран</text>
+    <text key="startup.skills">Показывать панель навыков при запуске</text>
+    <text key="startup.f11">В полноэкранном режиме заголовок и меню скрыты. Чтобы их вернуть, нажмите F11.</text>
+    <text key="startup.f12">Чтобы вернуть панель, нажмите F12 или перейдите по ссылке в пустой рабочей области.</text>
+    <text key="startup.workspace">Рабочая область плагина</text>
+    <text key="startup.full">Полный экран</text>
+    <text key="startup.normal">Оконный режим</text>
+    <text key="startup.visible">Панель видна</text>
+    <text key="startup.hidden">Панель скрыта</text>
+    <text key="startup.preview">Следующий запуск · {mode} · {panel}</text>
+    <text key="startup.error">Параметры запуска не сохранены. Проверьте права записи в папку данных и повторите попытку.</text>
+    <text key="version">Версия {version}</text>
   </group>
 </texts>
