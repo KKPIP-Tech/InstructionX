@@ -1,4 +1,4 @@
-"""五类设置中的 Provider 导航、退出语义、筛选和布局。"""
+"""六类设置中的 Provider 导航、退出语义、筛选和布局。"""
 
 import pytest
 from PySide6.QtCore import Qt, QTimer
@@ -11,14 +11,14 @@ from ui.settings.providers import page as page_module
 from ui.settings.providers.prompts import Button
 
 
-def test_five_categories_share_one_window_and_lazy_provider_page(providers):
+def test_six_categories_share_one_window_and_lazy_provider_page(providers):
     """普通入口不读提供商，原 Ctrl+L 直达同一个窗口，不启动运行时。"""
     window = providers.window
     window._action_settings.trigger()
     dialog = window._settings_dialog
     assert list(dialog._categories) == [
         SettingsPage.APPEARANCE, SettingsPage.PROVIDERS, SettingsPage.USAGE,
-        SettingsPage.STARTUP, SettingsPage.ABOUT,
+        SettingsPage.STARTUP, SettingsPage.SHORTCUTS, SettingsPage.ABOUT,
     ]
     assert dialog.stack.count() == 1
     assert SettingsPage.PROVIDERS not in dialog._pages

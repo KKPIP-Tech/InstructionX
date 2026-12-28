@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimerEvent
 from PySide6.QtGui import QEnterEvent, QEventPoint, QTouchEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -61,7 +61,16 @@ def _deliver(edge, center, input_type, qtbot):
             point = QEventPoint(0, state, scene, screen)
             assert QApplication.sendEvent(edge, QTouchEvent(kind, device, touchPoints=[point]))
     else:
+        # 与其他真实窗口共享桌面时，不依赖系统鼠标继续静止在合成的坐标上。
+        enter = QEnterEvent(center, scene, screen)
+        QApplication.sendEvent(edge, enter)
+        assert edge._hover.isActive() and not edge.menu.isVisible()
+        QApplication.sendEvent(edge, QEvent(QEvent.Type.Leave))
+        assert not edge._hover.isActive()
         QApplication.sendEvent(edge, QEnterEvent(center, scene, screen))
+        assert edge._hover.isActive() and edge._hover.isSingleShot()
+        QApplication.sendEvent(edge._hover, QTimerEvent(edge._hover.timerId()))
+        assert not edge._hover.isActive()
 
 
 @pytest.mark.parametrize("input_type", ("click", "hover", "touch"))

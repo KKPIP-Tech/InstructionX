@@ -8,6 +8,7 @@ from core.commands.bindings import MAX_STEPS, Sequence
 
 PORTABLE = QKeySequence.SequenceFormat.PortableText
 NATIVE = QKeySequence.SequenceFormat.NativeText
+DEAD_KEYS = frozenset(key for key in Qt.Key if key.name.startswith("Key_Dead_"))
 MODIFIERS = frozenset((
     Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Meta,
     Qt.Key.Key_AltGr, Qt.Key.Key_Super_L, Qt.Key.Key_Super_R, Qt.Key.Key_Hyper_L,
@@ -20,7 +21,8 @@ def normalize(keys: QKeySequence) -> Sequence:
     if not 1 <= keys.count() <= MAX_STEPS:
         raise ValueError("需要一段或两段按键")
     steps = tuple(keys[index] for index in range(keys.count()))
-    if any(not step.key() or step.key() in MODIFIERS or step.key() == Qt.Key.Key_unknown for step in steps):
+    if any(not step.key() or step.key() in MODIFIERS or step.key() in DEAD_KEYS
+           or step.key() == Qt.Key.Key_unknown for step in steps):
         raise ValueError("无效的主键")
     return tuple(step.toCombined() for step in steps)
 

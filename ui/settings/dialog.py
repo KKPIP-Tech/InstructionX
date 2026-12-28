@@ -23,6 +23,7 @@ from .about import AboutPage
 from .appearance import AppearancePage
 from .common import ICON_SIZE, PAGE_SPACING, PageBody, action_button
 from .providers import ProviderPage
+from .shortcuts import ShortcutPage
 from .startup import StartupPage
 from .style import settings_style
 
@@ -41,6 +42,7 @@ class SettingsPage(Enum):
     PROVIDERS = auto()
     USAGE = auto()
     STARTUP = auto()
+    SHORTCUTS = auto()
     ABOUT = auto()
 
 
@@ -49,8 +51,21 @@ _ICONS = {
     SettingsPage.PROVIDERS: "database",
     SettingsPage.USAGE: "stats-up-square",
     SettingsPage.STARTUP: "switch-on",
+    SettingsPage.SHORTCUTS: "key-command",
     SettingsPage.ABOUT: "info-circle",
 }
+
+
+class _UnavailableShortcuts(PageBody):
+    """脱离主窗口单独创建设置时，没有可安全绑定的桌面操作。"""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.retranslate_ui()
+
+    def retranslate_ui(self) -> None:
+        """更新无宿主时的说明，不自行创建第二套动作。"""
+        self.set_header(tr("shortcuts", "title"), tr("shortcuts", "no_host"))
 
 
 class SettingsDialog(QDialog):
@@ -135,16 +150,21 @@ class SettingsDialog(QDialog):
     def select_page(self, category: SettingsPage) -> None:
         """按分类懒加载页面，再次进入保留原来的筛选和滚动位置。"""
         current = self.stack.currentWidget()
-        if category != SettingsPage.PROVIDERS and isinstance(current, ProviderPage):
-            if not current.try_leave():
-                self._mark_category(SettingsPage.PROVIDERS)
-                return
+        if current is not self._pages.get(category) and not self._can_leave(current):
+            previous = next(key for key, page in self._pages.items() if page is current)
+            self._mark_category(previous)
+            return
         if category not in self._pages:
             page = self._create_page(category)
             self.stack.addWidget(page)
             self._pages[category] = page
         self.stack.setCurrentWidget(self._pages[category])
         self._mark_category(category)
+
+    @staticmethod
+    def _can_leave(page: QWidget | None) -> bool:
+        """需要确认的分类各自管理草稿，用户取消后保留导航和页面。"""
+        return not isinstance(page, (ProviderPage, ShortcutPage)) or page.try_leave()
 
     def _mark_category(self, category: SettingsPage) -> None:
         """同步按钮和窄屏选择器，也处理用户取消切页的情况。"""
@@ -170,6 +190,10 @@ class SettingsDialog(QDialog):
             return UsagePanel(self.stack, embedded=True)
         if category == SettingsPage.STARTUP:
             return StartupPage(self.stack, self._startup, self._plugin_choices, self._shortcuts)
+        if category == SettingsPage.SHORTCUTS:
+            if self._shortcuts is None:
+                return _UnavailableShortcuts(self.stack)
+            return ShortcutPage(self.stack, self._shortcuts)
         if category == SettingsPage.ABOUT:
             page = AboutPage(self.stack)
             page.update_requested.connect(self.update_requested)
@@ -187,6 +211,7 @@ class SettingsDialog(QDialog):
             SettingsPage.PROVIDERS: tr("settings", "providers"),
             SettingsPage.USAGE: tr("settings", "usage"),
             SettingsPage.STARTUP: tr("settings", "startup"),
+            SettingsPage.SHORTCUTS: tr("shortcuts", "title"),
             SettingsPage.ABOUT: tr("dialog_about", "window.title"),
         }
         for index, category in enumerate(self._categories):
@@ -212,16 +237,20 @@ class SettingsDialog(QDialog):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Esc 优先退出当前行的编辑，再按一次关闭设置窗口。"""
         current = self.stack.currentWidget()
-        if event.key() == Qt.Key.Key_Escape and isinstance(current, ProviderPage) and current.editor:
-            current.try_leave()
-            event.accept()
-            return
+        if event.key() == Qt.Key.Key_Escape:
+            if isinstance(current, ShortcutPage) and current.cancel_recording():
+                event.accept()
+                return
+            if isinstance(current, ProviderPage) and current.editor:
+                current.try_leave()
+                event.accept()
+                return
         super().keyPressEvent(event)
 
     def done(self, result: int) -> None:
         """处理标题栏关闭和代码请求关闭，保留尚未决定是否保存的草稿。"""
         current = self.stack.currentWidget()
-        if isinstance(current, ProviderPage) and not current.try_leave():
+        if not self._can_leave(current):
             return
         super().done(result)
 

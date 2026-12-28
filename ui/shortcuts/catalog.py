@@ -20,17 +20,18 @@ from utils.logging_tools import LoggerManager, get_name
 
 
 _STANDARD = QKeySequence.StandardKey
-_EDITING = (
-    _STANDARD.SaveAs, _STANDARD.Undo, _STANDARD.Redo, _STANDARD.Copy, _STANDARD.Cut,
-    _STANDARD.Paste, _STANDARD.SelectAll, _STANDARD.Find, _STANDARD.FindNext,
-    _STANDARD.FindPrevious, _STANDARD.Open, _STANDARD.New, _STANDARD.Close,
-)
+STANDARD_ACTIONS = {
+    "undo": _STANDARD.Undo, "redo": _STANDARD.Redo, "copy": _STANDARD.Copy,
+    "cut": _STANDARD.Cut, "paste": _STANDARD.Paste, "select_all": _STANDARD.SelectAll,
+    "find": _STANDARD.Find, "next": _STANDARD.FindNext, "previous": _STANDARD.FindPrevious,
+    "save_as": _STANDARD.SaveAs, "open": _STANDARD.Open, "new": _STANDARD.New, "close": _STANDARD.Close,
+}
 
 
 def platform_policy() -> KeyboardPolicy:
     """向平台请求惯用键的所有等价形式，保留桌面与实际 Qt 会话信息。"""
     standards = frozenset(key.toString(QKeySequence.PortableText)
-                          for action in _EDITING for key in QKeySequence.keyBindings(action))
+                          for action in STANDARD_ACTIONS.values() for key in QKeySequence.keyBindings(action))
     save = frozenset(key.toString(QKeySequence.PortableText)
                      for key in QKeySequence.keyBindings(_STANDARD.Save))
     return KeyboardPolicy(sys.platform, os.getenv("XDG_CURRENT_DESKTOP", ""),
