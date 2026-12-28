@@ -81,6 +81,7 @@ class ShortcutService(QObject):
         self.changed.connect(self.refresh)
         self.mount.changed.connect(self._mount_changed)
         self.catalog_changed.connect(self._sync_panel_hint)
+        actions.window.destroyed.connect(self._stop)
 
     @Slot()
     def _ambiguous(self) -> None:
@@ -238,16 +239,23 @@ class ShortcutService(QObject):
         title = self.actions.caption(self.actions.actions[target.command_id])
         self._notice = notify(self.actions.window, title, message or fallback)
 
-    def close(self) -> None:
-        """首先拒绝新请求，随后解除窗口绑定并销毁旧声明，后台写入由原生命周期处理。"""
+    @Slot()
+    def _stop(self) -> None:
+        """即使窗口绕过正常退出直接销毁，也先冻结命令，避免子控件析构时访问菜单。"""
         if self._closed:
             return
         self._closed = True
         self.configuration.closed = True
-        self.focus.close()
         self.runner.close()
-        self.mount.clear()
         self.registry.clear()
+
+    def close(self) -> None:
+        """正常退出时主动断开 UI 连接。直接销毁时由 Qt 回收子对象，不再访问它们。"""
+        if self._closed:
+            return
+        self._stop()
+        self.focus.close()
+        self.mount.clear()
         self.actions.install({})
         for action in self.actions.actions.values():
             action.setEnabled(False)
