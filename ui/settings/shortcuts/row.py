@@ -2,11 +2,11 @@
 
 from html import escape
 
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import QEvent, Qt, Signal, Slot
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from InstructionX_UIKit import set_property
-from core.commands.bindings import Sequence
+from core.commands.bindings import Bindings, Sequence
 from core.i18n import tr
 from ui.shortcuts.codec import native
 from ..common import PAGE_SPACING, ROW_PADDING, action_button, label
@@ -16,7 +16,44 @@ from .entries import Entry, Filter, combinations
 
 _GAP = 5
 _KEY_WIDTH = 214
+_TEXT_GUARD = 2
 _ACTION_WIDTH = 84
+
+
+class _KeyLabel(QLabel):
+    """展示完整主键。备选过多时收成计数，悬停和辅助技术仍可读取每个完整序列。"""
+
+    def __init__(self, keys: Bindings, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._keys = keys
+        self.setObjectName("shortcutKeys" if keys else "shortcutEmpty")
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        self.setAccessibleName(combinations(keys))
+        self.ensurePolished()
+        self._reflow()
+
+    def changeEvent(self, event: QEvent) -> None:
+        """主题、字号改变后重新度量文字及边框。"""
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._reflow()
+
+    def _reflow(self) -> None:
+        """按键帽内容区而非控件外宽排版，避免居中后两侧被内边距裁掉。"""
+        margins = self.contentsMargins()
+        inset = max(PAGE_SPACING * 2, margins.left() + margins.right() + _TEXT_GUARD)
+        available = max(1, _KEY_WIDTH - inset)
+        metrics = self.fontMetrics()
+        full = self.accessibleName()
+        text = full
+        if len(self._keys) > 1 and metrics.horizontalAdvance(full) > available:
+            text = f"{native(self._keys[0])}  (+{len(self._keys) - 1})"
+        shown = metrics.elidedText(text, Qt.TextElideMode.ElideRight, available)
+        self.setText(shown)
+        self.setFixedWidth(min(_KEY_WIDTH, metrics.horizontalAdvance(shown) + inset))
+        self.setToolTip(f"<qt>{escape(full)}</qt>" if shown != full else "")
 
 
 class CommandRow(QFrame):
@@ -55,15 +92,10 @@ class CommandRow(QFrame):
         text.setSpacing(1)
         text.addWidget(title)
         text.addWidget(source)
-        sequence = CompactName(combinations(entry.requested), self)
-        sequence.setObjectName("shortcutKeys" if entry.requested else "shortcutEmpty")
-        sequence.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sequence.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
-        sequence.setFixedWidth(min(_KEY_WIDTH, sequence.sizeHint().width() + PAGE_SPACING * 2))
         row = QHBoxLayout()
         row.setSpacing(PAGE_SPACING)
         row.addLayout(text, 1)
-        row.addWidget(sequence)
+        row.addWidget(_KeyLabel(entry.requested, self))
         self._action(row)
         self._column.addLayout(row)
         hint = tr("shortcuts", "default", keys=combinations(entry.defaults))

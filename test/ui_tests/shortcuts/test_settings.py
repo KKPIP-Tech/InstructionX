@@ -12,8 +12,8 @@ from core.commands.preferences import EXTENDED_WAIT_MS, STORAGE_KEY
 from core.i18n import get_language_manager, tr
 from ui.settings import SettingsPage
 from ui.settings.shortcuts import page as module
-from ui.settings.shortcuts.entries import Filter
-from ui.shortcuts.codec import parse
+from ui.settings.shortcuts.entries import Filter, combinations
+from ui.shortcuts.codec import native, parse
 
 
 _CTRL = Qt.KeyboardModifier.ControlModifier
@@ -232,6 +232,43 @@ def test_plugin_search_filters_missing_overrides_and_future_version(opened):
     assert not page.body.cards[MANAGE_PLUGINS].edit.isEnabled() and not page.restore.isEnabled()
     assert page.body.description.text() == tr("shortcuts", "issue.version")
     assert dialog.isVisible() and not h.store.set_plugin_data.called
+
+
+def test_standard_keys_use_label_content_width(opened, qapp):
+    """所有固定键和框架动作的首字母、末字母均应位于键帽实际可绘制范围内。"""
+    _, _, page = opened
+    qapp.processEvents()
+    labels = page.body.findChildren(QLabel, "shortcutKeys")
+    assert labels
+    for label in labels:
+        assert label.rect().contains(label.contentsRect())
+        assert label.fontMetrics().horizontalAdvance(label.text()) <= label.contentsRect().width(), (
+            label.accessibleName(), label.text(), label.contentsRect().width(),
+        )
+
+
+def test_long_alternatives_preserve_primary_and_complete_hint(opened, qtbot):
+    """备选太多时保留完整首键与剩余个数，悬停和无障碍名称仍含全部原始按键。"""
+    h, dialog, page = opened
+    keys = ("Ctrl+/", *(f"F{number}" for number in range(1, 11)))
+    command = "plugin/keycaps/alternatives"
+
+    def register(plugin):
+        plugin.commands.register("alternatives", title="长键位", handler=Mock(), default_bindings=keys)
+
+    h.install("keycaps", register)
+    qtbot.waitUntil(lambda: command in page.body.cards)
+    row = page.body.cards[command]
+    label = row.findChild(QLabel, "shortcutKeys")
+    full = combinations(row.entry.requested)
+    for width in (540, 1000):
+        dialog.resize(width, 540)
+        qtbot.waitUntil(lambda: row.isVisible() and row.width() <= page.body.viewport().width())
+        assert label.accessibleName() == full and full in label.toolTip()
+        assert label.text() == f"{native(parse(keys[0]))}  (+{len(keys) - 1})"
+        assert label.fontMetrics().horizontalAdvance(label.text()) <= label.contentsRect().width()
+        assert label.geometry().right() < row.edit.geometry().left()
+    assert not page.draft.dirty and not h.a.writes
 
 
 @pytest.mark.parametrize("language", ["zh", "en", "fr", "ru"])
