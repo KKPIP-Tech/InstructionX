@@ -958,5 +958,7 @@
     <text key="standard.open">打开</text>
     <text key="standard.new">新建</text>
     <text key="standard.close">关闭</text>
+    <text key="checking">正在核对桌面快捷键，完成后即可应用修改。</text>
+    <text key="partial">部分桌面设置无法读取。已保护已知系统键，请同时核对桌面的自定义按键。</text>
   </group>
 </texts>

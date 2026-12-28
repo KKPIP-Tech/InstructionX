@@ -49,6 +49,7 @@ class ShortcutPage(QWidget):
         service.availability_changed.connect(self._refresh)
         get_language_manager().language_changed.connect(self.retranslate_ui)
         self.retranslate_ui()
+        service.desktop.check(service.catalog.policy)
 
     def _footer(self) -> None:
         self.footer = QFrame(self)
@@ -106,7 +107,7 @@ class ShortcutPage(QWidget):
         self.body.update_entries(entries, readonly, force=force)
         self.tools.wait.setEnabled(not readonly)
         self.restore.setEnabled(not readonly)
-        self.apply.setEnabled(self.draft.dirty and not readonly)
+        self.apply.setEnabled(self.draft.dirty and not readonly and not self._service.desktop.pending)
         self.discard.setVisible(self.draft.dirty)
         self.status.set_name(tr("shortcuts", "pending") if self.draft.dirty else "")
         self.body.description.setText(self._notice())
@@ -119,6 +120,10 @@ class ShortcutPage(QWidget):
             return tr("shortcuts", "bad_wait")
         if any(Filter.CONFLICT in row.entry.filters for row in self.body.cards.values()):
             return tr("shortcuts", "conflicts")
+        if self._service.desktop.pending:
+            return tr("shortcuts", "checking")
+        if self._service.desktop.partial:
+            return tr("shortcuts", "partial")
         return tr("shortcuts", "hint")
 
     @Slot()

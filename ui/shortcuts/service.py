@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import replace
 from functools import partial
 from weakref import ReferenceType, ref
 
@@ -11,7 +12,8 @@ from shiboken6 import isValid
 
 from InstructionX_UIKit.components import Notification
 from core.commands.builtins import SAVE, SKILLS_PANEL
-from core.commands.editor import BindingDraft
+from core.commands.editor import BindingDraft, EditError
+from core.commands.policy import Problem
 from core.commands.preferences import ShortcutStore
 from core.commands.registry import CommandRegistry
 from core.commands.runner import Callbacks, CommandRunner, Refusal, Target
@@ -23,6 +25,7 @@ from ui.shortcuts.actions import WindowActions
 from ui.shortcuts.catalog import Catalog
 from ui.shortcuts.codec import native, parse
 from ui.shortcuts.configuration import ShortcutConfiguration
+from ui.shortcuts.desktop import DesktopKeys
 from ui.shortcuts.mount import WorkspaceMount
 from ui.shortcuts.workspace_menu import WorkspaceMenu
 from utils.logging_tools import LoggerManager, get_name
@@ -64,6 +67,8 @@ class ShortcutService(QObject):
         self.registry = CommandRegistry(post)
         self.catalog = Catalog(actions, self.registry)
         self.configuration = ShortcutConfiguration(actions, self.catalog, self.registry)
+        self.desktop = DesktopKeys(self)
+        self.desktop.updated.connect(self._desktop_changed)
         self.mount = WorkspaceMount(self, self.registry)
         callbacks = Callbacks(self.mount.root_for, self.refresh, post, self._feedback, self._log_error)
         self.runner = CommandRunner(self.registry, callbacks)
@@ -75,11 +80,25 @@ class ShortcutService(QObject):
     def load_preferences(self, provider: Callable[[], IDataProvider]) -> None:
         """配置读取失败时仍启用默认键，原因保留给设置页。"""
         self.configuration.load(ShortcutStore(provider, parse))
+        self.desktop.check(self.catalog.policy)
         self.refresh()
         self.catalog_changed.emit()
 
+    @Slot()
+    def _desktop_changed(self) -> None:
+        """桌面快照更新时只更新可用键，不改写配置。已保存但冲突的按键可在设置中查看。"""
+        if self._closed:
+            return
+        if self.desktop.pending:
+            self.availability_changed.emit()
+            return
+        self.catalog.policy = replace(self.catalog.policy, occupied=self.desktop.occupied)
+        self.retranslate()
+
     def apply(self, draft: BindingDraft) -> None:
         """应用设置并通知依赖者。失败保留原草稿并将校验或存储异常交给设置页。"""
+        if self.desktop.pending:
+            raise EditError(Problem.STALE)
         try:
             self.configuration.apply(draft, self._install)
         finally:

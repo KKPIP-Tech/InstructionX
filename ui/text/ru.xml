@@ -989,5 +989,7 @@ ID корреляции: {correlation_id}]]></text>
     <text key="standard.open">Открыть</text>
     <text key="standard.new">Создать</text>
     <text key="standard.close">Закрыть</text>
+    <text key="checking">Проверяем сочетания рабочего стола. Дождитесь окончания проверки для применения изменений.</text>
+    <text key="partial">Часть настроек рабочего стола недоступна. Известные системные сочетания защищены. Проверьте свои назначения.</text>
   </group>
 </texts>
