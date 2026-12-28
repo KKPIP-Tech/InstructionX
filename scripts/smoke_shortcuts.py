@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, Mock, patch
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -138,11 +138,34 @@ def check_save(window: InstructionXMainWindow) -> None:
     press_once(page.editor, action)
     action.trigger()
     assert run.call_count == 2 and page.calls == 2
+    check_chord(window, run)
+    assert page.calls == 2
     window.work_area.clear()
     assert not host.menu.save.isEnabled() and not host.menu.save.shortcuts()
     assert not host.menu.operations.actions()
     host.registry.clear()
     print("PASS workspace.save and plugin commands")
+
+
+def check_chord(window: InstructionXMainWindow, run: Mock) -> None:
+    """用导航按钮测试连续键，避免 Linux 文本控件本地 Ctrl+K 与宿主竞争。"""
+    initial = run.call_count
+    button = QPushButton("导航", window.skills_panel)
+    button.show()
+    button.setFocus()
+    QApplication.processEvents()
+    assert button.hasFocus()
+    control = Qt.KeyboardModifier.ControlModifier
+    chords = window._shortcuts.chords
+    QTest.keyClick(button, Qt.Key.Key_K, control)
+    assert chords.pending and chords.hint.isVisible() and run.call_count == initial
+    QTest.keyClick(button, Qt.Key.Key_F, control)
+    assert not chords.pending and run.call_count == initial + 1
+    QTest.keyClick(button, Qt.Key.Key_K, control)
+    QTest.keyClick(button, Qt.Key.Key_S, control)
+    assert not chords.pending and run.call_count == initial + 1
+    button.deleteLater()
+    print("PASS chords and mismatch")
 
 
 def main() -> None:

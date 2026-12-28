@@ -1,9 +1,10 @@
 """窗口输入边界。焦点与输入法状态在 Qt 快捷键匹配前生效。"""
 
+from collections.abc import Callable
 from weakref import ReferenceType, ref
 
 from PySide6.QtCore import QEvent, QObject, Signal, Slot
-from PySide6.QtGui import QAction, QShortcutEvent
+from PySide6.QtGui import QAction, QKeyEvent, QShortcutEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
@@ -13,6 +14,7 @@ from ui.shortcuts.local_keys import protected
 
 _EVENT = QEvent.Type
 _SUSPEND = frozenset((_EVENT.Hide, _EVENT.WindowDeactivate, _EVENT.Close, _EVENT.FocusOut))
+_KEYS = frozenset((_EVENT.ShortcutOverride, _EVENT.KeyPress, _EVENT.KeyRelease))
 _RECHECK = frozenset((_EVENT.FocusIn, _EVENT.ShortcutOverride))
 
 
@@ -31,6 +33,7 @@ class WindowFocus(QObject):
         self._closed = False
         self._updating = False
         self.ambiguous: frozenset[int] = frozenset()
+        self.handle_key: Callable[[QKeyEvent], bool] | None = None
         self.window.installEventFilter(self)
         actions.registered.connect(self._observe)
         QApplication.instance().focusChanged.connect(self._changed)
@@ -72,6 +75,10 @@ class WindowFocus(QObject):
         finally:
             self._updating = False
 
+    def receiver(self) -> QWidget:
+        """没有子控件获得焦点时由窗口自身接收，防止子控件事件冒泡造成二次解释。"""
+        return self.focus or self.window
+
     def active(self) -> bool:
         """只接受处于活动状态、没有弹出层和模态窗口的宿主按键。"""
         return bool(not self._closed and not self._preedit and self.window.isVisible()
@@ -110,6 +117,8 @@ class WindowFocus(QObject):
             self._sync()
         elif kind in _RECHECK and watched is self.focus:
             self._sync()
+        if kind in _KEYS and watched is self.receiver() and self.handle_key is not None:
+            return self.handle_key(event)
         return False
 
     def close(self) -> None:
@@ -117,6 +126,7 @@ class WindowFocus(QObject):
         if self._closed:
             return
         self._closed = True
+        self.handle_key = None
         self.interrupted.emit()
         self.window.removeEventFilter(self)
         if self.focus is not None:

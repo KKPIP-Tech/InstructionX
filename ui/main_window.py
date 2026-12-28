@@ -584,6 +584,7 @@ class InstructionXMainWindow(QMainWindow):
 
     def _show_settings(self, category: SettingsPage) -> None:
         """在同一个设置窗口显示指定分类，保持工作区及当前插件不变。"""
+        self._shortcuts.chords.cancel()
         if self._settings_dialog is None:
             dialog = SettingsDialog(
                 self, self._skills_panel_mode, self._startup_preferences,

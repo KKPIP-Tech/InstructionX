@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QMainWindow
 
 from core.commands import builtins
 from core.commands.bindings import Bindings, Command
-from ui.shortcuts.codec import parse, to_qt
+from ui.shortcuts.codec import native, parse, to_qt
 
 
 class WindowActions(QObject):
@@ -66,11 +66,26 @@ class WindowActions(QObject):
         return {key: usable for key, values in bindings.items()
                 if (usable := tuple(seq for seq in values if seq[0] not in self._reserved))}
 
+    @staticmethod
+    def caption(action: QAction) -> str:
+        """取不含快捷键提示的动作标题，菜单使用制表符分隔标题与提示。"""
+        return action.text().partition("\t")[0]
+
+    def _describe(self, action: QAction, values: Bindings) -> None:
+        """连续键不向 Qt 重复注册，用菜单的原生右侧提示展示主键。"""
+        title = self.caption(action)
+        if values and len(values[0]) > 1:
+            title += "\t" + native(values[0]).replace("&", "&&")
+        if action.text() != title:
+            action.setText(title)
+
     def _replace(self, bindings: Mapping[str, Bindings]) -> None:
         routes = self._available(bindings)
         changes = {}
         for command_id, action in self.actions.items():
-            keys = [to_qt(seq) for seq in routes.get(command_id, ()) if len(seq) == 1]
+            available = routes.get(command_id, ())
+            self._describe(action, available)
+            keys = [to_qt(seq) for seq in available if len(seq) == 1]
             if action.shortcuts() != keys:
                 changes[action] = keys
         for action in changes:

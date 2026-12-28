@@ -58,7 +58,7 @@ def _caption(plugin: IPlugin, entry: Entry, owner: str) -> Caption:
                 title = text
     except Exception as error:
         LoggerManager().warning(get_name(), f"插件命令 {entry.id} 标题回退，类型 {type(error).__name__}")
-    return Caption(title, name)
+    return Caption(title.replace("\t", " "), name)
 
 
 class Catalog:
@@ -81,7 +81,7 @@ class Catalog:
         if self.revision == revision and not language:
             return False
         self.commands = self._actions.commands.copy()
-        self.captions = {key: Caption(self._actions.actions[key].text()) for key in self.commands}
+        self.captions = {key: Caption(self._actions.caption(self._actions.actions[key])) for key in self.commands}
         self.malformed.clear()
         for owner, instance, entries in self._registry.published():
             for entry in entries:
