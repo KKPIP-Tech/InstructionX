@@ -5,6 +5,7 @@
 筛选条件通过 ``current_filters`` 暴露，数据由外部传入 ``update_page`` 渲染。
 """
 
+from html import escape
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
@@ -37,7 +38,9 @@ TABLE_HEADER_KEYS = (
     "table.header.cache_hit", "table.header.cached_tokens",
     "table.header.duration", "table.header.stream",
 )
-COLUMN_WIDTHS = (140, 80, 120, 70, 70, 80, 70, 80, 80, 50)
+# 默认留出完整时间戳和常用名称的空间，表头随当前语言增宽。
+COLUMN_WIDTHS = (164, 118, 136, 70, 70, 80, 70, 80, 80, 50)
+NAME_COLUMNS = (1, 2)
 # 右对齐的数值列索引
 NUMERIC_COLUMNS = (3, 4, 5, 7, 8)
 # 「缓存命中」列索引（命中时绿色高亮）
@@ -108,8 +111,6 @@ class HistoryPanel(QFrame):
         self._connect_signals()
         self._retranslate_ui()
         get_language_manager().language_changed.connect(self._retranslate_ui)
-        # 初始按 0 行计算高度，首次数据刷新后随当前页行数自动调整
-        self._fit_height_to_rows(0)
         ThemeManager.instance().theme_changed.connect(self._refresh_theme)
 
     def _refresh_theme(self) -> None:
@@ -193,12 +194,10 @@ class HistoryPanel(QFrame):
         # UIKit Table 默认行高 32，此处沿用面板的紧凑行高
         self._table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
 
         header = self._table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(True)
-        for col, width in enumerate(COLUMN_WIDTHS):
-            self._table.setColumnWidth(col, width)
         return self._table
 
     def _build_pagination(self) -> QHBoxLayout:
@@ -243,9 +242,15 @@ class HistoryPanel(QFrame):
         self._retranslate_accessible_names()
         self._table.setHorizontalHeaderLabels(
             [tr("usage_panel", key) for key in TABLE_HEADER_KEYS])
+        header = self._table.horizontalHeader()
+        # 还原末列后再量取新语言表头，避免保留上一种语言的拉伸宽度。
+        header.setStretchLastSection(False)
+        for col, width in enumerate(COLUMN_WIDTHS):
+            self._table.setColumnWidth(col, max(width, header.sectionSizeHint(col)))
         self._reset_combo_options(self._provider_combo, self._provider_options)
         self._reset_combo_options(self._model_combo, self._model_options)
         self._update_page_label()
+        self._fit_scroll_range()
 
     def _retranslate_accessible_names(self) -> None:
         """按当前语言重设各控件的无障碍名称"""
@@ -273,6 +278,14 @@ class HistoryPanel(QFrame):
         self._refresh_btn.clicked.connect(self.refresh_requested.emit)
         self._prev_btn.clicked.connect(self.prev_page_requested.emit)
         self._next_btn.clicked.connect(self.next_page_requested.emit)
+        self._table.horizontalScrollBar().rangeChanged.connect(self._fit_scroll_range)
+
+    def _fit_scroll_range(self) -> None:
+        """缩放或切换语言导致横向滚动条显隐时，仍给最后一行保留完整空间。"""
+        # 只在还有余量时补满表宽，否则 Qt 可能将大窗口里的余量也算入滚动范围。
+        fits = self._table.horizontalScrollBar().maximum() == 0
+        self._table.horizontalHeader().setStretchLastSection(fits)
+        self._fit_height_to_rows(self._table.rowCount())
 
     def _on_filter_changed(self) -> None:
         self.filters_changed.emit()
@@ -371,7 +384,7 @@ class HistoryPanel(QFrame):
         # 布局间距（子项数量 - 1 个间隔）与面板上下边距
         height += layout.spacing() * (layout.count() - 1)
         height += margins.top() + margins.bottom()
-        if self.width() < sum(COLUMN_WIDTHS) + margins.left() + margins.right():
+        if self._table.horizontalScrollBar().maximum() > 0:
             height += self._table.horizontalScrollBar().sizeHint().height()
         self.setFixedHeight(height)
 
@@ -381,8 +394,8 @@ class HistoryPanel(QFrame):
         """填充一行记录（时间转本地时区显示，缓存命中绿色高亮）"""
         cells = (
             to_local_time(record.timestamp).strftime(TIME_DISPLAY_FORMAT),
-            record.provider,
-            record.model,
+            record.provider or "",
+            record.model or "",
             f"{record.input_tokens:,}",
             f"{record.output_tokens:,}",
             f"{record.total_tokens:,}",
@@ -393,6 +406,9 @@ class HistoryPanel(QFrame):
         )
         for col, text in enumerate(cells):
             item = QTableWidgetItem(text)
+            if col in NAME_COLUMNS:
+                # 名称可能来自自定义接口，作为纯文本展示，避免把其中的标签解释为富文本。
+                item.setToolTip(f"<qt>{escape(item.text())}</qt>")
             if col in NUMERIC_COLUMNS:
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             else:
