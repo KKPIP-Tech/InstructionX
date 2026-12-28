@@ -58,6 +58,7 @@ from core.plugin.plugin_startup import (
 )
 from core.github import get_github_key_manager
 from core.data.data_provider import DataProvider, DataNamespace
+from core.display_preferences import APP_CONFIG_PLUGIN_ID, StartupPreferences
 from core.interfaces import IPlugin, TaskStatus
 from core.observability.sanitize import sanitize_text
 from core.interfaces.health import HealthSnapshot, sanitize_health_message
@@ -161,8 +162,7 @@ def _draw_shadow_tiles(painter: QPainter, pixmap: QPixmap,
                          xt[col + 1] - xt[col], yt[row + 1] - yt[row])
             painter.drawPixmap(dst, pixmap, src)
 
-# 应用配置在 DataProvider 中的插件标识与界面设置键
-APP_CONFIG_PLUGIN_ID = "__app_config__"
+# 应用配置在 DataProvider 中的界面设置键
 THEME_SETTING_KEY = "theme"
 SKILLS_PANEL_MODE_SETTING_KEY = "skills_panel_mode"
 _WINDOW_RESIZE_MARGIN = 8
@@ -222,6 +222,7 @@ class InstructionXMainWindow(QMainWindow):
 
         # SkillsPanel 尚未创建，先加载模式供菜单和布局使用
         self._load_interface_preferences()
+        self._startup_preferences = StartupPreferences(DataProvider)
 
         self._build_window_content()
         self._setup_window_interaction()
@@ -296,6 +297,15 @@ class InstructionXMainWindow(QMainWindow):
         # 该插件名的语言，故一并接线
         manager.language_changed.connect(self._refresh_skill_names)
         manager.plugin_language_changed.connect(self._refresh_skill_names)
+
+    def show_at_startup(self) -> None:
+        """仅供 main 入口首次显示使用。托盘恢复不重新读取启动偏好。"""
+        layout = self._startup_preferences.load()
+        self._display_actions.skills_visible.setChecked(layout.skills_visible)
+        if layout.fullscreen:
+            self.showFullScreen()
+        else:
+            self.show()
 
     def showEvent(self, event) -> None:
         """主窗口首次显示后提示启动阶段无法加载的插件。"""
@@ -539,6 +549,8 @@ class InstructionXMainWindow(QMainWindow):
         # 创建工作区（可伸缩）
         self.work_area = WorkArea(self._container)
         content_layout.addWidget(self.work_area.get_widget(), stretch=1)
+        self._display_actions.skills_visible.toggled.connect(self.work_area.set_skills_visible)
+        self.work_area.show_skills_requested.connect(self._display_actions.skills_visible.trigger)
 
         # 设置清除高亮的回调
         self.work_area.set_clear_highlight_callback(self.skills_panel.clear_active_state)
@@ -591,7 +603,7 @@ class InstructionXMainWindow(QMainWindow):
     def _show_settings(self, category: SettingsPage) -> None:
         """在同一个设置窗口显示指定分类，保持工作区及当前插件不变。"""
         if self._settings_dialog is None:
-            dialog = SettingsDialog(self, self._skills_panel_mode)
+            dialog = SettingsDialog(self, self._skills_panel_mode, self._startup_preferences)
             dialog.theme_selected.connect(self._set_theme)
             dialog.density_selected.connect(self._set_skills_panel_mode)
             dialog.fonts_requested.connect(self._open_font_manager_dialog)

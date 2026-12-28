@@ -821,5 +821,19 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="third_party">Composants tiers et police MiSans</text>
     <text key="license.error">Lecture de LICENSE impossible. Vérifiez que tous les fichiers du logiciel sont présents.</text>
     <text key="unsaved">Modifications appliquées mais non enregistrées. Vérifiez les droits d’écriture du dossier de données et réessayez.</text>
+    <text key="startup">Démarrage</text>
+    <text key="startup.note">Les changements s’appliquent au prochain démarrage. F11 et F12 agissent sur la fenêtre active.</text>
+    <text key="startup.fullscreen">Démarrer en plein écran</text>
+    <text key="startup.skills">Afficher le panneau des compétences au démarrage</text>
+    <text key="startup.f11">Le plein écran masque le titre et les menus. Appuyez sur F11 pour les rétablir.</text>
+    <text key="startup.f12">Pour réafficher le panneau, appuyez sur F12 ou utilisez le lien dans l’espace de travail vide.</text>
+    <text key="startup.workspace">Espace de travail</text>
+    <text key="startup.full">Plein écran</text>
+    <text key="startup.normal">Fenêtre normale</text>
+    <text key="startup.visible">Panneau visible</text>
+    <text key="startup.hidden">Panneau masqué</text>
+    <text key="startup.preview">Prochain démarrage · {mode} · {panel}</text>
+    <text key="startup.error">Échec de l’enregistrement. Vérifiez les droits d’écriture du dossier de données et réessayez.</text>
+    <text key="version">Version {version}</text>
   </group>
 </texts>

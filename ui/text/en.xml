@@ -776,5 +776,19 @@ Correlation ID: {correlation_id}]]></text>
     <text key="third_party">Third-party components and MiSans</text>
     <text key="license.error">Cannot read LICENSE. Check that the framework files are complete.</text>
     <text key="unsaved">Changes applied but could not be saved. Check write access to the data folder and try again.</text>
+    <text key="startup">Startup</text>
+    <text key="startup.note">Applies at next launch. F11 and F12 only affect this window.</text>
+    <text key="startup.fullscreen">Start in full screen</text>
+    <text key="startup.skills">Show the skills panel on startup</text>
+    <text key="startup.f11">Full screen hides the title bar and menus. Press F11 to restore them.</text>
+    <text key="startup.f12">When hidden, press F12 or use the link in the empty workspace to restore it.</text>
+    <text key="startup.workspace">Plugin workspace</text>
+    <text key="startup.full">Full screen</text>
+    <text key="startup.normal">Windowed</text>
+    <text key="startup.visible">Skills panel visible</text>
+    <text key="startup.hidden">Skills panel hidden</text>
+    <text key="startup.preview">Next launch · {mode} · {panel}</text>
+    <text key="startup.error">Startup settings were not saved. Check write access to the data folder and try again.</text>
+    <text key="version">Version {version}</text>
   </group>
 </texts>

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QButtonGroup, QDialog, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from core.display_preferences import StartupPreferences
 from core.i18n import get_language_manager, tr
 from InstructionX_UIKit import T, get_pixmap
 from InstructionX_UIKit.components import ComboBox
@@ -17,6 +18,7 @@ from ui.rhi_surface import prepare_rhi_surface
 from .about import AboutPage
 from .appearance import AppearancePage
 from .common import ICON_SIZE, PAGE_SPACING, action_button
+from .startup import StartupPage
 from .style import settings_style
 
 _INITIAL = QSize(1000, 700)
@@ -32,11 +34,13 @@ class SettingsPage(Enum):
     """菜单直达目标，与可见的分类顺序和翻译解耦。"""
 
     APPEARANCE = auto()
+    STARTUP = auto()
     ABOUT = auto()
 
 
 _ICONS = {
     SettingsPage.APPEARANCE: "layout-left",
+    SettingsPage.STARTUP: "switch-on",
     SettingsPage.ABOUT: "info-circle",
 }
 
@@ -50,7 +54,7 @@ class SettingsDialog(QDialog):
     update_requested = Signal()
     components_requested = Signal()
 
-    def __init__(self, parent: QWidget, density: str):
+    def __init__(self, parent: QWidget, density: str, startup: StartupPreferences):
         super().__init__(parent)
         self.setObjectName("settings")
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -58,6 +62,7 @@ class SettingsDialog(QDialog):
         available = parent.screen().availableGeometry().size() - _SCREEN_INSET
         self.resize(_INITIAL.boundedTo(available))
         self._density = density
+        self._startup = startup
         self._pages = {}
         self._categories = tuple(_ICONS)
         self._build_layout()
@@ -124,6 +129,9 @@ class SettingsDialog(QDialog):
         self.stack.setCurrentWidget(self._pages[category])
         index = self._categories.index(category)
         self.buttons.button(index).setChecked(True)
+        if not self.isVisible():
+            target = self.picker if self.rail.isHidden() else self.buttons.button(index)
+            target.setFocus()
         with QSignalBlocker(self.picker):
             self.picker.setCurrentIndex(index)
 
@@ -135,6 +143,8 @@ class SettingsDialog(QDialog):
             page.density_selected.connect(self.density_selected)
             page.fonts_requested.connect(self.fonts_requested)
             return page
+        if category == SettingsPage.STARTUP:
+            return StartupPage(self.stack, self._startup)
         if category == SettingsPage.ABOUT:
             page = AboutPage(self.stack)
             page.update_requested.connect(self.update_requested)
@@ -149,6 +159,7 @@ class SettingsDialog(QDialog):
         self.picker.setAccessibleName(self.windowTitle())
         titles = {
             SettingsPage.APPEARANCE: tr("settings", "appearance"),
+            SettingsPage.STARTUP: tr("settings", "startup"),
             SettingsPage.ABOUT: tr("dialog_about", "window.title"),
         }
         for index, category in enumerate(self._categories):

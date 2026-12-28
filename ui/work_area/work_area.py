@@ -2,9 +2,10 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from html import escape
 from weakref import WeakKeyDictionary
 
-from PySide6.QtCore import QObject, Qt, Slot
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
@@ -25,6 +26,8 @@ class MountRequest:
 class WorkArea(QObject):
     """切换页面时保留插件缓存，只回收本工作区实际接管的根控件。"""
 
+    show_skills_requested = Signal()
+
     def __init__(self, parent: QWidget):
         super().__init__(parent)
         self.work_area = QWidget(parent)
@@ -36,6 +39,8 @@ class WorkArea(QObject):
         self.work_placeholder = QLabel()
         self.work_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.work_placeholder.setProperty("placeholder", "true")
+        self._skills_visible = True
+        self.work_placeholder.linkActivated.connect(self._restore_skills)
         self.work_layout.addWidget(self.work_placeholder)
         get_language_manager().language_changed.connect(self._retranslate_ui)
         self._retranslate_ui()
@@ -43,8 +48,24 @@ class WorkArea(QObject):
     @Slot()
     def _retranslate_ui(self) -> None:
         """占位标签随工作区树一起释放。"""
-        if isValid(self.work_placeholder):
+        if not isValid(self.work_placeholder):
+            return
+        if self._skills_visible:
             self.work_placeholder.setText(tr("work_area", "placeholder"))
+            return
+        title = escape(tr("main_window", "menu.edit.show_skills_panel"))
+        self.work_placeholder.setText(f'<a href="show-skills">{title} (F12)</a>')
+
+    @Slot(bool)
+    def set_skills_visible(self, visible: bool) -> None:
+        """面板收起时在初始空态保留触控入口，不在插件页面加悬浮控件。"""
+        self._skills_visible = visible
+        self._retranslate_ui()
+
+    @Slot()
+    def _restore_skills(self) -> None:
+        if not self._skills_visible and self.work_placeholder.isVisible():
+            self.show_skills_requested.emit()
 
     def get_widget(self) -> QWidget:
         """返回可挂载插件的容器。"""
