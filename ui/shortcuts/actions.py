@@ -18,6 +18,7 @@ class WindowActions:
         self.window = window
         self.commands: dict[str, Command] = {}
         self.actions: dict[str, QAction] = {}
+        self.installed: dict[str, Bindings] = {}
 
     def attach(self, actions: Mapping[str, QAction]) -> None:
         """按稳定 ID 接入框架动作，重复或遗漏会在初始化时抛出 ValueError。"""
@@ -40,6 +41,13 @@ class WindowActions:
 
     def install(self, bindings: Mapping[str, Bindings]) -> None:
         """根据完整生效表先撤旧后装新，避免转移过程中两个动作同时持有一个键。"""
+        self._replace(bindings)
+
+    def restore(self, bindings: Mapping[str, Bindings]) -> None:
+        """在安装出错后从上一次成功快照恢复，重新读取 Qt 状态以修复部分写入。"""
+        self._replace(bindings)
+
+    def _replace(self, bindings: Mapping[str, Bindings]) -> None:
         changes = {}
         for command_id, action in self.actions.items():
             keys = [to_qt(seq) for seq in bindings.get(command_id, ()) if len(seq) == 1]
@@ -50,3 +58,4 @@ class WindowActions:
         for action, keys in changes.items():
             if keys:
                 action.setShortcuts(keys)
+        self.installed = dict(bindings)

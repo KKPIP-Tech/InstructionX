@@ -55,7 +55,7 @@ from core.plugin.plugin_startup import (
 )
 from core.github import get_github_key_manager
 from core.data.data_provider import DataProvider, DataNamespace
-from core.display_preferences import APP_CONFIG_PLUGIN_ID, StartupPreferences
+from core.display_preferences import APP_CONFIG_PLUGIN_ID, StartupPreferences, ensure_app_config
 from core.interfaces import IPlugin, TaskStatus
 from core.observability.sanitize import sanitize_text
 from core.interfaces.health import HealthSnapshot, sanitize_health_message
@@ -499,6 +499,14 @@ class InstructionXMainWindow(QMainWindow):
         self._display_actions.retranslate_ui()
         self._shortcuts.retranslate()
 
+    def _load_desktop_plugins(self) -> None:
+        """先读入绑定与注入命令后端，确保加载时声明的插件命令可按安装 ID 解析。"""
+        self._shortcuts.load_preferences(DataProvider)
+        self.plugin_manager = PluginManager()
+        self.plugin_manager.bind_command_backend(self._shortcuts.registry)
+        self.plugin_manager.load_plugins()
+        self.plugin_manager.apply_custom_order()
+
     def _create_main_layout(self) -> None:
         """先注入桌面命令服务并加载插件，再创建技能面板与可执行命令的工作区。"""
         content_layout = QVBoxLayout()
@@ -506,13 +514,7 @@ class InstructionXMainWindow(QMainWindow):
         content_layout.setSpacing(5)
         self._container_layout.addLayout(content_layout)
 
-        # 初始化插件管理器
-        self.plugin_manager = PluginManager()
-        self.plugin_manager.bind_command_backend(self._shortcuts.registry)
-        self.plugin_manager.load_plugins()
-
-        # 应用自定义插件顺序
-        self.plugin_manager.apply_custom_order()
+        self._load_desktop_plugins()
 
         # 创建并添加 SkillsPanel（固定高度）
         self.skills_panel = SkillsPanel(self._container)
@@ -669,12 +671,7 @@ class InstructionXMainWindow(QMainWindow):
         """从 DataProvider 加载保存的主题设置"""
         try:
             provider = DataProvider()
-            # 注册应用配置插件（如果不存在）
-            try:
-                provider.register_plugin(APP_CONFIG_PLUGIN_ID, "AppConfig")
-            except Exception as e:
-                # 已注册过属正常情况，忽略
-                self._logger.debug(get_name(), f"注册应用配置插件跳过（可能已注册）: {e}")
+            ensure_app_config(provider)
 
             # 读取保存的主题
             saved_theme = provider.get_plugin_data(
@@ -693,12 +690,7 @@ class InstructionXMainWindow(QMainWindow):
         """保存主题标识，返回写入结果。此处只处理存储和日志。"""
         try:
             provider = DataProvider()
-            # 确保应用配置插件已注册
-            try:
-                provider.register_plugin(APP_CONFIG_PLUGIN_ID, "AppConfig")
-            except Exception as e:
-                # 已注册过属正常情况，忽略
-                self._logger.debug(get_name(), f"注册应用配置插件跳过（可能已注册）: {e}")
+            ensure_app_config(provider)
 
             provider.set_plugin_data(
                 APP_CONFIG_PLUGIN_ID, THEME_SETTING_KEY,

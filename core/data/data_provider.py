@@ -143,6 +143,13 @@ class DataProvider(IDataProvider):
         # 因此 register/set 等写路径必须将修改后的 data 重新赋值给 self._cache 才会生效
         return copy.deepcopy(self._cache) if self._cache else {}
 
+    def _json_commit(self, data: Dict[str, Any]) -> None:
+        """先原子替换文件，再发布缓存。失败草稿不可被下一次无关写入顺带保存。"""
+        with self._file_lock:
+            self._json_write_to_disk(data)
+            self._cache = data
+            self._cache_dirty = False
+
     def _json_save_data(self) -> None:
         if self._cache is None:
             raise DataProviderError("没有可保存的数据")
@@ -230,17 +237,17 @@ class DataProvider(IDataProvider):
             DataProviderError: 插件已存在或底层写入失败时抛出
         """
         if self._use_json_backend:
-            data = self._json_load_data()
-            if instance_id in data["plugins"]:
-                raise DataProviderError(f"插件 {instance_id} 已存在")
-            data["plugins"][instance_id] = {
-                "type": plugin_type,
-                "active": False,
-                "private": {},
-                "public": {},
-            }
-            self._cache = data
-            self._json_save_data()
+            with self._file_lock:
+                data = self._json_load_data()
+                if instance_id in data["plugins"]:
+                    raise DataProviderError(f"插件 {instance_id} 已存在")
+                data["plugins"][instance_id] = {
+                    "type": plugin_type,
+                    "active": False,
+                    "private": {},
+                    "public": {},
+                }
+                self._json_commit(data)
             return
 
         with self._file_lock:
@@ -396,32 +403,20 @@ class DataProvider(IDataProvider):
                        value: Any,
                        namespace: DataNamespace = DataNamespace.PRIVATE,
                        notify: bool = True) -> None:
-        """写入插件在指定命名空间下的单个数据项
+        """在 instance_id 的 namespace 下写入单个 JSON 数据项 key 和 value，无返回值。
 
-        写入 PUBLIC 命名空间且 notify 为 True 时，会通知所有订阅者
-        （释放文件锁后在当前线程同步调用回调）。
-
-        Args:
-            instance_id: 插件实例唯一标识
-            key: 数据键名
-            value: 要写入的值（必须可 JSON 序列化）
-            namespace: 命名空间（PRIVATE 私有 / PUBLIC 公开），默认 PRIVATE
-            notify: 写入 PUBLIC 数据时是否通知订阅者，默认 True
-
-        Raises:
-            DataProviderError: 插件不存在、值不可序列化或底层写入失败时抛出
+        仅对 PUBLIC 且 notify 为真的成功写入，在锁外通知订阅者。
+        插件不存在、值不可序列化或后端写入失败时抛出 DataProviderError。
         """
         namespace_str = namespace.value
-
         if self._use_json_backend:
-            data = self._json_load_data()
-            if instance_id not in data["plugins"]:
-                raise DataProviderError(f"插件 {instance_id} 不存在")
-            old_value = data["plugins"][instance_id][namespace_str].get(key)
-            data["plugins"][instance_id][namespace_str][key] = value
-            self._cache = data
-            self._json_save_data()
-            # 与 SQLite 路径统一使用 .value 比较
+            with self._file_lock:
+                data = self._json_load_data()
+                if instance_id not in data["plugins"]:
+                    raise DataProviderError(f"插件 {instance_id} 不存在")
+                old_value = data["plugins"][instance_id][namespace_str].get(key)
+                data["plugins"][instance_id][namespace_str][key] = value
+                self._json_commit(data)
             if namespace_str == DataNamespace.PUBLIC.value and notify:
                 self._notify_subscribers(instance_id, key, old_value, value)
             return

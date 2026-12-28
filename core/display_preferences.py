@@ -7,9 +7,22 @@ from core.interfaces.i_data_provider import DataNamespace, IDataProvider
 from utils.logging_tools import LoggerManager, get_name
 
 APP_CONFIG_PLUGIN_ID = "__app_config__"
+_APP_CONFIG_TYPE = "AppConfig"
 STARTUP_FULLSCREEN = "startup_fullscreen"
 STARTUP_SKILLS_VISIBLE = "startup_skills_panel_visible"
 STARTUP_PLUGIN_ID = "startup_plugin_id"
+
+
+def ensure_app_config(provider: IDataProvider) -> None:
+    """按需注册应用私有身份。并发注册时再次确认存在，实际存储错误仍向调用方报告。"""
+    if provider.get_plugin_info(APP_CONFIG_PLUGIN_ID) is not None:
+        return
+    try:
+        provider.register_plugin(APP_CONFIG_PLUGIN_ID, _APP_CONFIG_TYPE)
+    except Exception:
+        if provider.get_plugin_info(APP_CONFIG_PLUGIN_ID) is None:
+            raise
+        LoggerManager().debug(get_name(), "应用配置已由其他入口注册")
 
 
 @dataclass(frozen=True)
