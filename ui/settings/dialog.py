@@ -14,10 +14,11 @@ from InstructionX_UIKit import T, get_pixmap
 from InstructionX_UIKit.components import ComboBox
 from InstructionX_UIKit.theme import ThemeManager
 from ui.rhi_surface import prepare_rhi_surface
+from ui.usage_panel import UsagePanel
 
 from .about import AboutPage
 from .appearance import AppearancePage
-from .common import ICON_SIZE, PAGE_SPACING, action_button
+from .common import ICON_SIZE, PAGE_SPACING, PageBody, action_button
 from .startup import StartupPage
 from .style import settings_style
 
@@ -34,12 +35,14 @@ class SettingsPage(Enum):
     """菜单直达目标，与可见的分类顺序和翻译解耦。"""
 
     APPEARANCE = auto()
+    USAGE = auto()
     STARTUP = auto()
     ABOUT = auto()
 
 
 _ICONS = {
     SettingsPage.APPEARANCE: "layout-left",
+    SettingsPage.USAGE: "stats-up-square",
     SettingsPage.STARTUP: "switch-on",
     SettingsPage.ABOUT: "info-circle",
 }
@@ -129,7 +132,7 @@ class SettingsDialog(QDialog):
         self.stack.setCurrentWidget(self._pages[category])
         index = self._categories.index(category)
         self.buttons.button(index).setChecked(True)
-        if not self.isVisible():
+        if not self.isVisible() or self.focusWidget() in self.buttons.buttons():
             target = self.picker if self.rail.isHidden() else self.buttons.button(index)
             target.setFocus()
         with QSignalBlocker(self.picker):
@@ -143,6 +146,8 @@ class SettingsDialog(QDialog):
             page.density_selected.connect(self.density_selected)
             page.fonts_requested.connect(self.fonts_requested)
             return page
+        if category == SettingsPage.USAGE:
+            return UsagePanel(self.stack, embedded=True)
         if category == SettingsPage.STARTUP:
             return StartupPage(self.stack, self._startup)
         if category == SettingsPage.ABOUT:
@@ -159,6 +164,7 @@ class SettingsDialog(QDialog):
         self.picker.setAccessibleName(self.windowTitle())
         titles = {
             SettingsPage.APPEARANCE: tr("settings", "appearance"),
+            SettingsPage.USAGE: tr("settings", "usage"),
             SettingsPage.STARTUP: tr("settings", "startup"),
             SettingsPage.ABOUT: tr("dialog_about", "window.title"),
         }
@@ -166,7 +172,8 @@ class SettingsDialog(QDialog):
             self.buttons.button(index).setText(titles[category])
             self.picker.setItemText(index, titles[category])
         for page in self._pages.values():
-            page.retranslate_ui()
+            if isinstance(page, PageBody):
+                page.retranslate_ui()
         self._sync_navigation()
 
     @Slot()

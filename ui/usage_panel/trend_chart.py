@@ -13,7 +13,7 @@ from typing import List, Optional, Tuple
 
 from PySide6.QtCore import QDate, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QBoxLayout, QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from core.i18n import get_language_manager, tr
 from core.llm.types import UsageRecord
@@ -86,7 +86,8 @@ class TrendPanel(QFrame):
         layout.setSpacing(6)
 
         layout.addLayout(self._build_header())
-        layout.addLayout(self._build_toolbar())
+        self._toolbar = self._build_toolbar()
+        layout.addLayout(self._toolbar)
         layout.addWidget(self._build_chart(), stretch=1)
 
         self._status_label = QLabel()
@@ -128,7 +129,12 @@ class TrendPanel(QFrame):
 
         self._range_combo = ComboBox(items=_resolve_texts(RANGE_OPTION_KEYS))
         self._range_combo.setCurrentIndex(DEFAULT_RANGE_INDEX)
-        toolbar.addWidget(self._range_combo)
+        options = QHBoxLayout()
+        options.addWidget(self._range_combo)
+        options.addStretch()
+        self._metric_combo = ComboBox(items=_resolve_texts(METRIC_OPTION_KEYS))
+        options.addWidget(self._metric_combo)
+        toolbar.addLayout(options, 1)
 
         today = date.today()
         self._start_edit = self._make_date_edit(today - timedelta(days=RANGE_DAY_SPANS[1] - 1))
@@ -137,15 +143,21 @@ class TrendPanel(QFrame):
         set_property(self._to_label, "role", "secondary")
         self._apply_btn = Button("", variant="default")
 
-        toolbar.addWidget(self._start_edit)
-        toolbar.addWidget(self._to_label)
-        toolbar.addWidget(self._end_edit)
-        toolbar.addWidget(self._apply_btn)
-        toolbar.addStretch()
-
-        self._metric_combo = ComboBox(items=_resolve_texts(METRIC_OPTION_KEYS))
-        toolbar.addWidget(self._metric_combo)
+        self._dates = QHBoxLayout()
+        self._dates.addWidget(self._start_edit, 1)
+        self._dates.addWidget(self._to_label)
+        self._dates.addWidget(self._end_edit, 1)
+        self._dates.addWidget(self._apply_btn)
+        toolbar.addLayout(self._dates)
         return toolbar
+
+    def set_compact_tools(self, compact: bool) -> None:
+        """窄屏将日期放入第二行，保留已选时间范围及指标。"""
+        direction = QBoxLayout.Direction
+        target = direction.TopToBottom if compact else direction.LeftToRight
+        if self._toolbar.direction() != target:
+            self._toolbar.setDirection(target)
+            self._update_fixed_height()
 
     def _make_date_edit(self, d: date) -> DatePicker:
         """创建统一格式的日期选择框（UIKit DatePicker，自带日历弹层）"""
@@ -244,7 +256,10 @@ class TrendPanel(QFrame):
         = 固定部分 + 月份标签 + 7 行单元格 + 底部余量；窗口变宽时单元格
         随之变大，面板同步增高（resizeEvent 驱动）。
         """
-        self.setFixedHeight(int(PANEL_FIXED_HEIGHT + self._grid_height()))
+        base = PANEL_FIXED_HEIGHT
+        if self._toolbar.direction() == QBoxLayout.Direction.TopToBottom:
+            base += self._dates.sizeHint().height() + self._toolbar.spacing()
+        self.setFixedHeight(int(base + max(CHART_MIN_HEIGHT, self._grid_height())))
 
     def _grid_height(self) -> float:
         """当前范围下日历网格的自然高度（月份标签 + 7 行单元格 + 余量）"""

@@ -821,5 +821,8 @@ ID корреляции: {correlation_id}]]></text>
     <text key="startup.preview">Следующий запуск · {mode} · {panel}</text>
     <text key="startup.error">Параметры запуска не сохранены. Проверьте права записи в папку данных и повторите попытку.</text>
     <text key="version">Версия {version}</text>
+    <text key="usage">Расходы ИИ</text>
+    <text key="usage.note">Сводка учитывает все запросы за период. Фильтры меняют только график и историю.</text>
+    <text key="usage.empty">Нет подходящих запросов</text>
   </group>
 </texts>

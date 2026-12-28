@@ -11,7 +11,7 @@ from typing import Callable, Dict, List, Tuple
 from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from core.i18n import get_language_manager, tr
@@ -32,6 +32,11 @@ _logger = LoggerManager()
 # ===== 分页与刷新 =====
 PAGE_SIZE = 50
 INITIAL_REFRESH_DELAY_MS = 100
+_FULL_ROW_WIDTH = 1050
+_THREE_COLUMN_WIDTH = 650
+_SPLIT_TOOLS_WIDTH = 900
+_KPI_GAP = 10
+_SETTINGS_MARGIN = 22
 
 # ===== KPI 卡片定义：(卡片ID, 标题 i18n 键, get_total_stats 键, 格式化函数) =====
 KPI_DEFINITIONS: Tuple[Tuple[str, str, str, Callable[[float], str]], ...] = (
@@ -47,7 +52,7 @@ KPI_DEFINITIONS: Tuple[Tuple[str, str, str, Callable[[float], str]], ...] = (
 class UsagePanel(QWidget):
     """LLM 用量查询面板
 
-    由主窗口「AI → 用量查询」以模态对话框承载。
+    可嵌入设置或独立使用。外部只有一层纵向滚动，宽度变化时保留原有控件。
     对外接口与旧版保持一致：``data_refreshed`` 信号与 ``refresh_data()`` 方法。
 
     Signals:
@@ -56,9 +61,11 @@ class UsagePanel(QWidget):
 
     data_refreshed = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, embedded: bool = False):
         super().__init__(parent)
-        self._store = get_usage_record_store()
+        self._embedded = embedded
+        self._columns = 0
+        self._store = None
         self._current_page = 0
         # 当前筛选条件下的总记录数（明细表格为存储层分页，不缓存全量记录）
         self._total_count = 0
@@ -67,7 +74,7 @@ class UsagePanel(QWidget):
         self._connect_signals()
         self._retranslate_ui()
         get_language_manager().language_changed.connect(self._retranslate_ui)
-        QTimer.singleShot(INITIAL_REFRESH_DELAY_MS, self.refresh_data)
+        QTimer.singleShot(INITIAL_REFRESH_DELAY_MS, self, self.refresh_data)
 
     # ------------------------------------------------------------------ UI
 
@@ -83,10 +90,14 @@ class UsagePanel(QWidget):
         content = QWidget()
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(14, 12, 14, 12)
+        if self._embedded:
+            content.setObjectName("settingsBody")
+            content_layout.setContentsMargins(*([_SETTINGS_MARGIN] * 4))
         content_layout.setSpacing(10)
 
         content_layout.addLayout(self._build_header())
-        content_layout.addLayout(self._build_kpi_row(content))
+        self._kpi_grid = self._build_kpi_grid(content)
+        content_layout.addLayout(self._kpi_grid)
 
         self._trend_panel = TrendPanel(content)
         content_layout.addWidget(self._trend_panel)
@@ -101,6 +112,7 @@ class UsagePanel(QWidget):
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.addWidget(scroll_area)
+        self._arrange(self.width())
 
     def _build_header(self) -> QHBoxLayout:
         """顶部标题行（主标题 + 副标题）；文案由 ``_retranslate_ui`` 统一设置"""
@@ -108,35 +120,58 @@ class UsagePanel(QWidget):
         title_box = QVBoxLayout()
         title_box.setSpacing(2)
         self._title_label = QLabel()
+        if self._embedded:
+            self._title_label.setObjectName("settingsHeading")
         title_font = QFont()
         title_font.setPixelSize(T("font.title.lg"))
         title_font.setBold(True)
         self._title_label.setFont(title_font)
         self._subtitle_label = QLabel()
+        self._subtitle_label.setWordWrap(True)
         set_property(self._subtitle_label, "role", "secondary")
         title_box.addWidget(self._title_label)
         title_box.addWidget(self._subtitle_label)
         header.addLayout(title_box)
-        header.addStretch()
         return header
 
     def _retranslate_ui(self) -> None:
         """按当前语言重设本面板文案（标题行 + 各 KPI 卡片标题）"""
-        self._title_label.setText(tr("usage_panel", "header.title"))
-        self._subtitle_label.setText(tr("usage_panel", "header.subtitle"))
+        title = tr("settings", "usage") if self._embedded else tr("usage_panel", "header.title")
+        note = tr("settings", "usage.note") if self._embedded else tr("usage_panel", "header.subtitle")
+        self._title_label.setText(title)
+        self._subtitle_label.setText(note)
         for card_id, title_key, _stats_key, _formatter in KPI_DEFINITIONS:
             self._kpi_cards[card_id].set_title(tr("usage_panel", title_key))
 
-    def _build_kpi_row(self, parent: QWidget) -> QHBoxLayout:
-        """KPI 卡片行（6 张卡片等宽排列）"""
-        row = QHBoxLayout()
-        row.setSpacing(12)
+    def _build_kpi_grid(self, parent: QWidget) -> QGridLayout:
+        """构造一次卡片，后续只调整布局位置。"""
+        grid = QGridLayout()
+        grid.setSpacing(_KPI_GAP)
         self._kpi_cards: Dict[str, KpiCard] = {}
         for card_id, title_key, _stats_key, _formatter in KPI_DEFINITIONS:
             card = KpiCard(tr("usage_panel", title_key), parent)
             self._kpi_cards[card_id] = card
-            row.addWidget(card, stretch=1)
-        return row
+        return grid
+
+    def resizeEvent(self, event) -> None:
+        """按面板宽度排布，滚动内容本身的最小宽度不会阻止换行。"""
+        super().resizeEvent(event)
+        self._arrange(event.size().width())
+
+    def _arrange(self, width: int) -> None:
+        """宽屏六列、中等三列、窄屏两列，筛选工具栏在空间不足时分行。"""
+        columns = len(KPI_DEFINITIONS)
+        if width < _FULL_ROW_WIDTH:
+            columns = 3 if width >= _THREE_COLUMN_WIDTH else 2
+        if self._columns != columns:
+            self._columns = columns
+            for index, card in enumerate(self._kpi_cards.values()):
+                self._kpi_grid.removeWidget(card)
+                self._kpi_grid.addWidget(card, *divmod(index, columns))
+                self._kpi_grid.setColumnStretch(index, int(index < columns))
+        compact = width < _SPLIT_TOOLS_WIDTH
+        self._trend_panel.set_compact_tools(compact)
+        self._history_panel.set_compact_tools(compact)
 
     def _connect_signals(self) -> None:
         self._trend_panel.range_applied.connect(self.refresh_data)
@@ -151,6 +186,8 @@ class UsagePanel(QWidget):
     def refresh_data(self) -> None:
         """全量刷新：KPI（含同比）、筛选项、趋势图与明细表格"""
         try:
+            if self._store is None:
+                self._store = get_usage_record_store()
             self._refresh_kpis()
             all_records = self._query_filtered_records()
             self._total_count = len(all_records)
@@ -247,19 +284,30 @@ class UsagePanel(QWidget):
 
     def _prev_page(self) -> None:
         if self._current_page > 0:
-            self._current_page -= 1
-            self._update_table()
+            self._change_page(self._current_page - 1)
 
     def _next_page(self) -> None:
         total_pages = max(1, (self._total_count + PAGE_SIZE - 1) // PAGE_SIZE)
         if self._current_page < total_pages - 1:
-            self._current_page += 1
+            self._change_page(self._current_page + 1)
+
+    def _change_page(self, index: int) -> None:
+        """仅在读取成功时推进页码，失败后继续显示并允许重试原来的页。"""
+        previous = self._current_page
+        self._current_page = index
+        try:
             self._update_table()
+        except Exception as exc:
+            self._current_page = previous
+            _logger.error(get_name(), f"读取用量明细第 {index + 1} 页失败: {exc}")
+            Message.warning(self, tr("usage_panel", "error.refresh_data", error=str(exc)))
 
     # ------------------------------------------------------------- 事件
 
     def _on_metric_changed(self) -> None:
         """趋势指标切换：仅重绘图表，不刷新 KPI 与表格"""
+        if self._store is None:
+            return
         try:
             self._trend_panel.update_series(self._query_filtered_records())
         except Exception as e:
