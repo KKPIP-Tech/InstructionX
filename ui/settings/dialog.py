@@ -1,5 +1,6 @@
 """统一设置窗口，固定分类导航，按需创建并保留各页。"""
 
+from collections.abc import Callable
 from enum import Enum, auto
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
@@ -60,13 +61,17 @@ class SettingsDialog(QDialog):
     update_requested = Signal()
     components_requested = Signal()
 
-    def __init__(self, parent: QWidget, density: str, startup: StartupPreferences):
+    def __init__(
+        self, parent: QWidget, density: str, startup: StartupPreferences,
+        *, plugin_choices: Callable[[], dict[str, str]] = dict,
+    ):
         super().__init__(parent)
         self.setObjectName("settings")
         self.setWindowModality(Qt.WindowModality.WindowModal)
         fit_dialog(self, _INITIAL, _MINIMUM)
         self._density = density
         self._startup = startup
+        self._plugin_choices = plugin_choices
         self._pages = {}
         self._categories = tuple(_ICONS)
         self._build_layout()
@@ -161,7 +166,7 @@ class SettingsDialog(QDialog):
         if category == SettingsPage.USAGE:
             return UsagePanel(self.stack, embedded=True)
         if category == SettingsPage.STARTUP:
-            return StartupPage(self.stack, self._startup)
+            return StartupPage(self.stack, self._startup, self._plugin_choices)
         if category == SettingsPage.ABOUT:
             page = AboutPage(self.stack)
             page.update_requested.connect(self.update_requested)

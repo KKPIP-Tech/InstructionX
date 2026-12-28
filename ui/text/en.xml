@@ -657,6 +657,7 @@ Interfaces using this font will fall back to a system font after uninstallation.
   </group>
 
   <group name="work_area">
+      <text key="startup.unavailable">The startup plugin is unavailable. You can choose another in Startup settings.</text>
       <text key="placeholder">Click a skill button above to display plugin features here</text>
   </group>
 
@@ -780,6 +781,11 @@ Correlation ID: {correlation_id}]]></text>
     <text key="startup.note">Applies at next launch. F11 and F12 only affect this window.</text>
     <text key="startup.fullscreen">Start in full screen</text>
     <text key="startup.skills">Show the skills panel on startup</text>
+    <text key="startup.plugin">Plugin to open on startup</text>
+    <text key="startup.plugin.none">Don’t open a plugin</text>
+    <text key="startup.plugin.empty">Install a plugin to make it available here.</text>
+    <text key="startup.plugin.missing">Plugin unavailable</text>
+    <text key="startup.plugin.missing_note">Your selection is saved. Choose another plugin or turn off automatic opening.</text>
     <text key="startup.f11">Full screen hides the title bar and menus. Press F11 to restore them.</text>
     <text key="startup.f12">When hidden, press F12 or use the link in the empty workspace to restore it.</text>
     <text key="startup.workspace">Plugin workspace</text>

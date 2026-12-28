@@ -246,7 +246,7 @@ setup_text/                 # 旧版脚本向导的中英双语文案（保留�
 core/
   __init__.py               # PEP-562 惰性导出，避免 import core 时拉起 PySide6
   version.py                # VERSION 常量（版本单一来源）
-  display_preferences.py    # 启动全屏与技能面板可见性，缺省普通窗口并显示面板，F11/F12 不回写
+  display_preferences.py    # 启动全屏、技能面板可见性及默认插件 ID，缺省普通窗口、显示面板且不自动打开插件，F11/F12 不回写
   application_lifecycle.py  # 应用关闭协调器：外部调用/任务/MCP/插件/LLM/存储/UI 顺序与全局截止期报告
   external_watchdog.py      # 独立 watchdog：严格心跳校验、仅执行显式退出/重启配置、Windows 有界终止
   process_control.py        # 跨平台进程存活与终止原语：Windows 原生退出码和等待句柄
@@ -387,6 +387,7 @@ ui/                         # 界面层
                             # 从 GitHub 安装插件、全屏、显示技能面板、设置。Ctrl+P 和 Ctrl+L 在全屏时仍有效
   dialog_geometry.py        # 设置及相关子窗口的初始客户区尺寸，按父窗口所在屏幕收缩
   settings/                 # 编辑 → 设置，按需加载界面、Provider、AI 用量查询、启动、关于五页
+    startup.py              # 启动偏好即时保存，按插件 ID 预览，下次启动通过技能面板打开一次，托盘恢复不重放
     providers/              # Ctrl+L 直达，逐实例草稿显式保存，地址或密钥变化丢弃旧请求，详见 docs/ui/settings.md
   window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使

@@ -196,6 +196,7 @@ class InstructionXMainWindow(QMainWindow):
         super().__init__()
         self._logger = LoggerManager()
         self._startup_failure_dialog_shown = False
+        self._startup_applied = False
 
         # 窗口标志确定后先配置原生边框，再匹配 RHI Surface，避免首个
         # Canvas/RHI 子控件在可见窗口上触发原生句柄重建；Windows 不使用
@@ -291,13 +292,26 @@ class InstructionXMainWindow(QMainWindow):
         manager.plugin_language_changed.connect(self._refresh_skill_names)
 
     def show_at_startup(self) -> None:
-        """仅供 main 入口首次显示使用。托盘恢复不重新读取启动偏好。"""
+        """仅在首次启动应用显示偏好，主窗口就绪后按用户选择打开一个插件。"""
+        if self._startup_applied:
+            return
+        self._startup_applied = True
         layout = self._startup_preferences.load()
         self._display_actions.skills_visible.setChecked(layout.skills_visible)
         if layout.fullscreen:
             self.showFullScreen()
         else:
             self.show()
+        if layout.plugin_id:
+            QTimer.singleShot(0, self, lambda: self._open_startup_plugin(layout.plugin_id))
+
+    def _open_startup_plugin(self, plugin_id: str) -> None:
+        """仅在初始工作区打开指定 ID，手动切页、管理器刷新或退出都优先于排队的启动请求。"""
+        if self._quit_requested or self.work_area.revision:
+            return
+        if not self.skills_panel.activate_plugin(plugin_id):
+            self._logger.warning(get_name(), f"启动插件不可用，保留原选择: {sanitize_text(plugin_id)}")
+            self.work_area.show_startup_plugin_unavailable()
 
     def showEvent(self, event) -> None:
         """主窗口首次显示后提示启动阶段无法加载的插件。"""
@@ -561,7 +575,10 @@ class InstructionXMainWindow(QMainWindow):
     def _show_settings(self, category: SettingsPage) -> None:
         """在同一个设置窗口显示指定分类，保持工作区及当前插件不变。"""
         if self._settings_dialog is None:
-            dialog = SettingsDialog(self, self._skills_panel_mode, self._startup_preferences)
+            dialog = SettingsDialog(
+                self, self._skills_panel_mode, self._startup_preferences,
+                plugin_choices=lambda: self.skills_panel.plugin_choices(),
+            )
             dialog.theme_selected.connect(self._set_theme)
             dialog.density_selected.connect(self._set_skills_panel_mode)
             dialog.fonts_requested.connect(self._open_font_manager_dialog)

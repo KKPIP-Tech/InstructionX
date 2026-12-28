@@ -686,6 +686,7 @@
   </group>
 
   <group name="work_area">
+    <text key="startup.unavailable">Плагин для запуска недоступен. Выберите другой в настройках запуска.</text>
     <text key="placeholder">Нажмите кнопку плагина выше, чтобы открыть его здесь</text>
   </group>
 
@@ -811,6 +812,11 @@ ID корреляции: {correlation_id}]]></text>
     <text key="startup.note">Изменения вступят в силу при следующем запуске. F11 и F12 действуют только в текущем окне.</text>
     <text key="startup.fullscreen">Запускать на весь экран</text>
     <text key="startup.skills">Показывать панель навыков при запуске</text>
+    <text key="startup.plugin">Плагин при запуске</text>
+    <text key="startup.plugin.none">Не открывать</text>
+    <text key="startup.plugin.empty">Установите плагин, чтобы выбрать его здесь.</text>
+    <text key="startup.plugin.missing">Плагин недоступен</text>
+    <text key="startup.plugin.missing_note">Выбор сохранён. Выберите другой плагин или отключите автоматическое открытие.</text>
     <text key="startup.f11">В полноэкранном режиме заголовок и меню скрыты. Чтобы их вернуть, нажмите F11.</text>
     <text key="startup.f12">Чтобы вернуть панель, нажмите F12 или перейдите по ссылке в пустой рабочей области.</text>
     <text key="startup.workspace">Рабочая область плагина</text>

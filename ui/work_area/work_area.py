@@ -40,6 +40,7 @@ class WorkArea(QObject):
         self.work_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.work_placeholder.setProperty("placeholder", "true")
         self._skills_visible = True
+        self._startup_plugin_unavailable = False
         self.work_placeholder.linkActivated.connect(self._restore_skills)
         self.work_layout.addWidget(self.work_placeholder)
         get_language_manager().language_changed.connect(self._retranslate_ui)
@@ -50,11 +51,20 @@ class WorkArea(QObject):
         """占位标签随工作区树一起释放。"""
         if not isValid(self.work_placeholder):
             return
-        if self._skills_visible:
-            self.work_placeholder.setText(tr("work_area", "placeholder"))
-            return
-        title = escape(tr("main_window", "menu.edit.show_skills_panel"))
-        self.work_placeholder.setText(f'<a href="show-skills">{title} (F12)</a>')
+        hint = tr("work_area", "placeholder")
+        if not self._skills_visible:
+            title = escape(tr("main_window", "menu.edit.show_skills_panel"))
+            hint = f'<a href="show-skills">{title} (F12)</a>'
+        if self._startup_plugin_unavailable:
+            reason = escape(tr("work_area", "startup.unavailable"))
+            hint = f"{reason}<br>{hint}"
+        self.work_placeholder.setText(hint)
+
+    def show_startup_plugin_unavailable(self) -> None:
+        """在初始工作区提示默认插件缺失，保留触屏恢复入口，避免弹窗阻断启动。"""
+        self._startup_plugin_unavailable = True
+        self.work_placeholder.setWordWrap(True)
+        self._retranslate_ui()
 
     @Slot(bool)
     def set_skills_visible(self, visible: bool) -> None:
