@@ -5,6 +5,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QLayout, QMainWindow, QMenu, QWidget
 
 from core.i18n import tr
+from ui.shortcuts.recovery import RecoveryEdge
 
 
 class WindowDisplayActions(QObject):
@@ -20,6 +21,7 @@ class WindowDisplayActions(QObject):
         self.full_screen = self._toggle_action(checked=False)
         self.full_screen.triggered.connect(self._set_full_screen)
         self.skills_visible = self._toggle_action(checked=True)
+        self.recovery = RecoveryEdge(window, self.full_screen, self.skills_visible)
 
     def _toggle_action(self, *, checked: bool) -> QAction:
         """只管理开关状态，按键和长按策略由窗口命令表统一安装。"""
@@ -53,6 +55,7 @@ class WindowDisplayActions(QObject):
         """依据 Qt 状态事件的旧标志同步标题栏与边距，兼容系统触发的全屏切换。"""
         full = self._window.isFullScreen()
         self.full_screen.setChecked(full)
+        self.recovery.sync(full)
         # Windows 快速从最大化切入全屏时，Qt 可能连续上报相同的旧状态。
         # 一次全屏只保存一次窗口布局，防止重复事件用零边距覆盖恢复值。
         margins = self._windowed_margins

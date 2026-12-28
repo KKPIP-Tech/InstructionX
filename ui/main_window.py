@@ -525,6 +525,8 @@ class InstructionXMainWindow(QMainWindow):
         # 创建工作区（可伸缩）
         self.work_area = WorkArea(self._container)
         self._shortcuts.mount.watch(self.work_area)
+        self._shortcuts.panel_hint_changed.connect(self.work_area.set_panel_hint)
+        self.work_area.set_panel_hint(self._shortcuts.primary(builtins.SKILLS_PANEL))
         content_layout.addWidget(self.work_area.get_widget(), stretch=1)
         self._display_actions.skills_visible.toggled.connect(self.work_area.set_skills_visible)
         self.work_area.show_skills_requested.connect(self._display_actions.skills_visible.trigger)
@@ -583,7 +585,7 @@ class InstructionXMainWindow(QMainWindow):
         if self._settings_dialog is None:
             dialog = SettingsDialog(
                 self, self._skills_panel_mode, self._startup_preferences,
-                plugin_choices=lambda: self.skills_panel.plugin_choices(),
+                plugin_choices=lambda: self.skills_panel.plugin_choices(), shortcuts=self._shortcuts,
             )
             dialog.theme_selected.connect(self._set_theme)
             dialog.density_selected.connect(self._set_skills_panel_mode)

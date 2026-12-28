@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QMenu
 from shiboken6 import isValid
 
 from InstructionX_UIKit.components import Notification
-from core.commands.builtins import SAVE
+from core.commands.builtins import SAVE, SKILLS_PANEL
 from core.commands.registry import CommandRegistry
 from core.commands.runner import Callbacks, CommandRunner, Refusal, Target
 from core.i18n import tr
@@ -17,6 +17,7 @@ from core.interfaces import CommandResult, CommandStatus
 from core.observability.sanitize import sanitize_text
 from ui.shortcuts.actions import WindowActions
 from ui.shortcuts.catalog import Catalog
+from ui.shortcuts.codec import native
 from ui.shortcuts.mount import WorkspaceMount
 from ui.shortcuts.workspace_menu import WorkspaceMenu
 from utils.logging_tools import LoggerManager, get_name
@@ -43,6 +44,7 @@ class ShortcutService(QObject):
 
     changed = Signal()
     catalog_changed = Signal()
+    panel_hint_changed = Signal(str)
     completed = Signal(object, str, object)
 
     def __init__(self, actions: WindowActions) -> None:
@@ -61,6 +63,16 @@ class ShortcutService(QObject):
         self.completed.connect(self._complete, Qt.ConnectionType.QueuedConnection)
         self.changed.connect(self.refresh)
         self.mount.changed.connect(self._mount_changed)
+        self.catalog_changed.connect(self._sync_panel_hint)
+
+    def primary(self, command_id: str) -> str:
+        """返回窗口命令的首个有效展示键，不把临时焦点避让当成永久解绑。"""
+        bindings = self.catalog.keymap.scene(None).get(command_id, ())
+        return native(bindings[0]) if bindings else ""
+
+    @Slot()
+    def _sync_panel_hint(self) -> None:
+        self.panel_hint_changed.emit(self.primary(SKILLS_PANEL))
 
     def attach(self, edit: QMenu) -> None:
         """接入已有编辑菜单，保留其他框架动作的身份和顺序。"""

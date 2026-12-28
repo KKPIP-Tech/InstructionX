@@ -809,7 +809,7 @@ ID корреляции: {correlation_id}]]></text>
     <text key="license.error">Не удалось прочитать LICENSE. Проверьте комплектность файлов платформы.</text>
     <text key="unsaved">Изменения применены, но не сохранены. Проверьте права записи в папку данных и повторите попытку.</text>
     <text key="startup">Запуск</text>
-    <text key="startup.note">Изменения вступят в силу при следующем запуске. F11 и F12 действуют только в текущем окне.</text>
+    <text key="startup.note">Изменения вступят в силу при следующем запуске и не повлияют на текущее окно.</text>
     <text key="startup.fullscreen">Запускать на весь экран</text>
     <text key="startup.skills">Показывать панель навыков при запуске</text>
     <text key="startup.plugin">Плагин при запуске</text>
@@ -817,8 +817,8 @@ ID корреляции: {correlation_id}]]></text>
     <text key="startup.plugin.empty">Установите плагин, чтобы выбрать его здесь.</text>
     <text key="startup.plugin.missing">Плагин недоступен</text>
     <text key="startup.plugin.missing_note">Выбор сохранён. Выберите другой плагин или отключите автоматическое открытие.</text>
-    <text key="startup.f11">В полноэкранном режиме заголовок и меню скрыты. Чтобы их вернуть, нажмите F11.</text>
-    <text key="startup.f12">Чтобы вернуть панель, нажмите F12 или перейдите по ссылке в пустой рабочей области.</text>
+    <text key="startup.f11">Нажмите {shortcut} для выхода из полноэкранного режима или коснитесь середины верхнего края экрана.</text>
+    <text key="startup.f12">Чтобы вернуть панель, нажмите {shortcut} или перейдите по ссылке в пустой рабочей области.</text>
     <text key="startup.workspace">Рабочая область плагина</text>
     <text key="startup.full">Полный экран</text>
     <text key="startup.normal">Оконный режим</text>
@@ -901,5 +901,8 @@ ID корреляции: {correlation_id}]]></text>
     <text key="unchanged">Нет изменений для сохранения.</text>
     <text key="failed">Сбой операции. Проверьте плагин и права на запись и повторите попытку.</text>
     <text key="operations">Действия текущего плагина</text>
+    <text key="leave_fullscreen">Выйти из полноэкранного режима</text>
+    <text key="restore_touch">Для восстановления окна коснитесь середины верхнего края экрана или наведите туда указатель.</text>
+    <text key="restore_link">Панель можно вернуть через меню «Правка», пустую рабочую область или меню полноэкранного режима.</text>
   </group>
 </texts>
