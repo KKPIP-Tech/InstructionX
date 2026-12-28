@@ -23,9 +23,11 @@
 
 两个开关只作用于当前主窗口，不保存到下次启动。按住按键不会连续切换。主窗口进入全屏后仍能使用这两个快捷键。如果打开了对话框，先将焦点切回主窗口。
 
-**启动默认值**可在「编辑 → 设置 → 启动设置」独立选择。修改后立即保存，示意图显示下一次启动的布局。普通窗口与全屏都可以显示或隐藏技能面板。启动时没有打开插件且面板隐藏，可以点击空态中的「显示技能面板」链接或按 F12 恢复。
+**启动默认值**可在「编辑 → 设置 → 启动设置」独立选择。修改后立即保存，示意图显示下一次启动的布局和选定的插件。普通窗口与全屏都可以显示或隐藏技能面板。启动时没有打开插件且面板隐藏，可以点击空态中的「显示技能面板」链接或按 F12 恢复。
 
-`main.py` 只在启动时调用一次 `show_at_startup()`，先同步面板勾选状态，再调用 `show()` 或 `showFullScreen()`。托盘恢复不重读启动设置。两个布尔值由 `core/display_preferences.py` 经 DataProvider 写入 `__app_config__` 的 PRIVATE 命名空间，关闭通知。缺失、非布尔值或读取异常分别回退至 `startup_fullscreen=False` 与 `startup_skills_panel_visible=True`。写入失败提示用户并还原开关。
+`main.py` 启动时调用 `show_at_startup()`。首次调用先同步面板勾选状态，再调用 `show()` 或 `showFullScreen()`。如果指定了插件，主窗口会在 Qt 事件循环中通过 `SkillsPanel.activate_plugin()` 触发对应的技能按钮，沿用手动点击的挂载及重试流程。工作区已切换或清空、框架准备退出时，排队的启动请求自动失效。托盘恢复不重读启动设置。
+
+`core/display_preferences.py` 经 DataProvider 将启动偏好按键写入 `__app_config__` 的 PRIVATE 命名空间，关闭通知。默认值为 `startup_fullscreen=False`、`startup_skills_panel_visible=True` 和 `startup_plugin_id=""`。空字符串表示不自动打开插件。各键缺失、格式错误或读取异常时独立回退，写入失败时提示用户并恢复原选择。
 
 ---
 

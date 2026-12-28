@@ -1,3 +1,5 @@
+from collections import Counter
+
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QStackedWidget, QScrollArea, QPushButton, QLabel,
@@ -46,6 +48,8 @@ class SkillsPanel(QWidget):
     def __init__(self, parent: QWidget):
         super().__init__(parent=parent)
         self.plugin_manager = None
+        self._plugin_buttons: dict[str, SkillButton] = {}
+        self._pending_reveal: SkillButton | None = None
         self._active_button = None  # 当前激活的按钮
         self._active_plugin = None  # 当前激活插件（重建按钮后据此恢复高亮）
         #: 面板上已渲染的插件显示名快照（插件实例 id → plugin_name），
@@ -71,6 +75,8 @@ class SkillsPanel(QWidget):
         """首次显示后按真实字体与 QSS 同步紧凑行高。"""
         super().showEvent(event)
         QTimer.singleShot(0, self, self._sync_compact_metrics)
+        if self._pending_reveal is not None:
+            QTimer.singleShot(0, self, self._reveal_active_button)
 
     def _on_theme_changed(self, _mode: str) -> None:
         """主题变化后重新计算紧凑行高与导航状态。"""
@@ -370,7 +376,6 @@ class SkillsPanel(QWidget):
         Returns:
             SkillButton 实例；获取插件信息失败时返回 None
         """
-        # 获取插件图标和描述
         try:
             icon = getattr(plugin, 'skill_icon', None)
             if icon is None or (isinstance(icon, QIcon) and icon.isNull()):
@@ -379,13 +384,15 @@ class SkillsPanel(QWidget):
                 icon = style.standardIcon(QStyle.StandardPixmap.SP_FileIcon)
 
             name = plugin.plugin_name
+            plugin_id = getattr(plugin, "plugin_id", None)
             description = getattr(plugin, 'skill_description', name)
         except Exception as e:
             self._logger.error(get_name(), f'获取插件信息失败: {e}')
             return None
 
-        # 创建技能按钮
         skill_btn = SkillButton(icon, name, description, self)
+        if isinstance(plugin_id, str) and plugin_id and plugin_id == plugin_id.strip():
+            self._plugin_buttons[plugin_id] = skill_btn
         if self._display_mode == SKILLS_PANEL_COMPACT:
             skill_btn.set_compact(True, self._compact_row_height())
         # 重建按钮（语言切换 / 插件集合刷新）后恢复激活插件的高亮
@@ -393,9 +400,57 @@ class SkillsPanel(QWidget):
             skill_btn.set_active(True)
             self._active_button = skill_btn
 
-        # 绑定点击事件，传递按钮和插件对象
         skill_btn.clicked.connect(lambda checked=False, btn=skill_btn, p=plugin: self._on_skill_clicked(btn, p))
         return skill_btn
+
+    def plugin_choices(self) -> dict[str, str]:
+        """按面板顺序返回插件 ID 和单行名称。重名先用来源区分，仍相同时附上 ID。"""
+        # 技能按钮允许插件主动断行，设置下拉框和预览需要保持单行。
+        names = {
+            plugin_id: " ".join(button.skill_name.split()) or plugin_id
+            for plugin_id, button in self._plugin_buttons.items()
+        }
+        counts = Counter(names.values())
+        for plugin_id, name in names.items():
+            if counts[name] == 1:
+                continue
+            button = self._plugin_buttons[plugin_id]
+            tab = self.official_btn if self.official_page.isAncestorOf(button) else self.thirdparty_btn
+            names[plugin_id] = f"{name} · {tab.text()}"
+        scoped = Counter(names.values())
+        return {
+            plugin_id: name if scoped[name] == 1 else f"{name} · {plugin_id}"
+            for plugin_id, name in names.items()
+        }
+
+    def activate_plugin(self, plugin_id: str) -> bool:
+        """按 ID 定位并触发当前按钮，找不到可用入口时返回 False。面板隐藏时保持隐藏。"""
+        button = self._plugin_buttons.get(plugin_id)
+        if button is None or not button.isEnabled():
+            return False
+        for index, scroll in self._scroll_areas.items():
+            if scroll.isAncestorOf(button):
+                self._switch_tab(index)
+                break
+        for group in self._group_widgets():
+            if group.isAncestorOf(button) and not group.is_expanded():
+                group.set_expanded(True)
+                break
+        # 隐藏的面板没有可靠的滚动范围，等首次显示且分组宽度更新后再定位。
+        self._pending_reveal = button
+        if self.isVisible():
+            QTimer.singleShot(0, self, self._reveal_active_button)
+        button.click()
+        return True
+
+    def _reveal_active_button(self) -> None:
+        """在当前分类内定位选中按钮，避免抢回用户已经切走的标签页。"""
+        if not self.isVisible():
+            return
+        button, self._pending_reveal = self._pending_reveal, None
+        scroll = self._scroll_areas[self.stacked_widget.currentIndex()]
+        if button is not None and button is self._active_button and scroll.isAncestorOf(button):
+            scroll.ensureWidgetVisible(button)
 
     def _on_skill_clicked(self, button, plugin):
         """处理技能按钮点击事件"""
@@ -417,7 +472,9 @@ class SkillsPanel(QWidget):
             return
 
         try:
-            # 清空现有按钮
+            # 同步丢弃旧索引，防止 deleteLater 生效前误点已卸载插件。
+            self._pending_reveal = None
+            self._plugin_buttons.clear()
             self._clear_layout(self.official_layout)
             self._clear_layout(self.thirdparty_layout)
 

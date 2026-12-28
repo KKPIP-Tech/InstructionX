@@ -657,6 +657,7 @@
   </group>
 
   <group name="work_area">
+      <text key="startup.unavailable">默认插件暂不可用。可在「启动设置」中重新选择。</text>
       <text key="placeholder">点击上方技能按钮，在此处显示插件功能</text>
   </group>
 
@@ -780,6 +781,11 @@
     <text key="startup.note">下次启动时生效。F11 和 F12 只切换当前窗口。</text>
     <text key="startup.fullscreen">启动时全屏</text>
     <text key="startup.skills">启动时显示技能面板</text>
+    <text key="startup.plugin">启动时打开的插件</text>
+    <text key="startup.plugin.none">不自动打开</text>
+    <text key="startup.plugin.empty">暂无可用插件。安装插件后即可选择。</text>
+    <text key="startup.plugin.missing">已选插件暂不可用</text>
+    <text key="startup.plugin.missing_note">已保留原选择。可以改选其他插件或关闭自动打开。</text>
     <text key="startup.f11">全屏隐藏标题栏和菜单，按 F11 可恢复。</text>
     <text key="startup.f12">隐藏后可按 F12 或点击空白工作区的链接恢复。</text>
     <text key="startup.workspace">插件工作区</text>

@@ -700,6 +700,7 @@
   </group>
 
   <group name="work_area">
+    <text key="startup.unavailable">Le plugin de démarrage est indisponible. Choisissez-en un autre dans les paramètres de démarrage.</text>
     <text key="placeholder">Cliquez sur un bouton de plugin ci-dessus pour l’afficher ici</text>
   </group>
 
@@ -825,6 +826,11 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="startup.note">Les changements s’appliquent au prochain démarrage. F11 et F12 agissent sur la fenêtre active.</text>
     <text key="startup.fullscreen">Démarrer en plein écran</text>
     <text key="startup.skills">Afficher le panneau des compétences au démarrage</text>
+    <text key="startup.plugin">Plugin à ouvrir au démarrage</text>
+    <text key="startup.plugin.none">Aucun</text>
+    <text key="startup.plugin.empty">Installez un plugin pour pouvoir le choisir ici.</text>
+    <text key="startup.plugin.missing">Plugin indisponible</text>
+    <text key="startup.plugin.missing_note">Votre choix est conservé. Sélectionnez un autre plugin ou désactivez l’ouverture automatique.</text>
     <text key="startup.f11">Le plein écran masque le titre et les menus. Appuyez sur F11 pour les rétablir.</text>
     <text key="startup.f12">Pour réafficher le panneau, appuyez sur F12 ou utilisez le lien dans l’espace de travail vide.</text>
     <text key="startup.workspace">Espace de travail</text>
