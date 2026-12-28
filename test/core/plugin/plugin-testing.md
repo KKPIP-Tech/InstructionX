@@ -2,28 +2,17 @@
 
 > 插件系统核心模块的测试策略、测试用例和维护指南
 >
-> **本文档已按 `test/core/plugin/` 实际代码刷新（2026-09-15）**：11 个 `test_*.py`、48 个测试类、208 个 `def test_*` 测试函数，pytest 实测收集 **225 个用例**。§3 用例清单与代码双向核对，代码中每个测试函数在清单中有且仅有一行。
+> 当前插件系统套件收集 19 个文件、293 个用例。下文保留历史分项说明。请用实时收集结果核对当前覆盖。
 
 ---
 
 ## 1. 测试概述
 
-- **被测模块**: `core/plugin/`
-- **测试目录**: `test/core/plugin/`
-- **测试文件数**: 11 个（`test_*.py`；同目录下 `conftest.py`、`__init__.py` 为辅助文件、不收集用例）
-- **测试类数**: 48 个
-- **测试函数数**: 208 个
-- **实测收集用例数**: 225 个
+在仓库根目录运行 `python -m pytest test/core/plugin --collect-only -q -p no:cacheprovider`。
 
-实测命令（工作目录 = 项目根）：
+`test_command_lifecycle.py` 的 11 项检查覆盖可选命令注入、旧插件、加载异常、替换、注销和资源释放前的撤销。配套的[快捷键回归](../../ui_tests/shortcuts/verification.md)还包括真实页面挂载、同安装 ID 重载、异步回执和退出时的行为。
 
-```powershell
-.venv\Scripts\python.exe -m pytest test/core/plugin --collect-only -q -p no:cacheprovider
-```
-
-> 208 与 225 的差额来自参数化：`test_dependency_manager.py` 的 `TestDependencyManagerVersionConstraint::test_operators` 由 `@pytest.mark.parametrize` 展开为 15 例（+14）、`test_package_discovery.py` 的 `TestDescriptorValidation::test_invalid_descriptor_marked_not_installable` 展开为 3 例（+2）、`test_local_package_install.py` 的 `TestTempDirectoryCleanup::test_temp_dir_removed` 展开为 2 例（+1），合计 208 + 17 = 225。§3 清单按**测试函数**列行（共 208 行），统计口径中的「用例数」按 pytest 实际收集结果（225）计。
-
-### 1.1 测试文件分布
+### 1.1 原有测试文件示例（历史统计）
 
 | 测试文件 | 测试类数 | 测试函数数 | 实测用例数 | 主要覆盖 |
 |---------|---------|-----------|-----------|---------|

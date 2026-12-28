@@ -15,22 +15,25 @@
 
 ### 1.2 测试范围
 
-> 下表为实测值（`pytest test/<模块> --collect-only -q` 统计，随测试增删需同步更新）。
+> 在 Windows 的 test 分支运行 `python -m pytest test/ --collect-only -q -p no:cacheprovider`。表内统计有收集项的文件和展开参数后的用例，包含平台条件跳过的项目。Rust 测试和独立脚本另计。
 
 | 模块 | 测试文件数 | 测试用例数 | 覆盖范围 |
-|------|-----------|-----------|---------|
-| core.data | 1 | 36 | DataProvider 全部公开 API（含单例/注册表/迁移/LRU/并发/资源路径） |
-| core.font | 1 | 16 | FontManager 安装/卸载/注册表持久化/系统字体回退 |
-| core.github | 8 | 117 | PAT 安全存储、DPAPI、多 Key CRUD、API 状态映射、私有仓库安装、来源绑定与重新绑定 |
-| core.llm | 18 | 283 | LLMProvider, ConversationManager, Config, Types, Exceptions, ToolCallExecutor, PluginService, 适配器注册表, 模型 schema, 用量记录 |
-| core.mcp | 6 | 99 | Manager, Client, Server, Bridge, Config, PluginInterface（含 Streamable HTTP 会话回收限制） |
-| core.plugin | 13 | 250 | Manager, Identity, ConfigManager, Version, DependencyManager, 启动依赖恢复/入口失败诊断/资源目录过滤, 注册表版本校准, 插件 API 自动注册, 插件图标, 本地插件包识别, 本地包安装与关系预演（含目标范围）, 包外文件快照, 插件分类移动 |
-| core.task | 4 | 72 | BackgroundTaskManager, TaskModel, TaskStorage, 优雅关闭 |
-| core（版本号） | 1 | 9 | `core/version.py` 单一来源与 pyproject 动态版本约束 |
-| ui_tests | 16 | 129 | MainWindow（含插件启动失败提示）, SkillsPanel（含语言跟随）, GitHub Key 管理/编辑/主动重新绑定, 私有安装提示, LLM 设置对话框, 用量趋势面板, 插件管理移动分类与安装范围 |
-| uikit | 2 | 33 | 蓝图节点注册表命名空间隔离；UIKit 同步副本守卫（版本钉子/导入契约/新增能力） |
-| utils | 5 | 29 | LoggerManager, 线程工具, 旧样式表兼容与主题 |
-| **合计** | **75** | **1073** | — |
+|---|---:|---:|---|
+| core 顶层 | 10 | 94 | 版本、应用生命周期、启动偏好、可观测性、进程与基础契约 |
+| core.commands | 6 | 73 | 键表、冲突、Linux 占用、注册与撤销、设置和数据后端 |
+| core.data | 4 | 80 | 持久化、迁移、缓存和订阅 |
+| core.font | 1 | 16 | 字体管理 |
+| core.framework_update | 2 | 29 | 更新检查与启动 |
+| core.github | 10 | 127 | GitHub 私有访问、凭据和安装 |
+| core.llm | 29 | 355 | 提供商、会话、工具、适配器与用量 |
+| core.mcp | 8 | 123 | 客户端、服务端、连接与协议 |
+| core.plugin | 19 | 293 | 装载、安装、依赖、分组与命令生命周期 |
+| core.plugin_host | 2 | 20 | 隔离宿主与启动预算 |
+| core.task | 7 | 84 | 后台任务、调度与关闭 |
+| ui_tests | 59 | 484 | 主窗口、设置、技能面板、快捷键、插件管理和用量界面 |
+| uikit | 5 | 50 | UIKit 同步、蓝图、原生组件与导航 |
+| utils | 3 | 34 | 日志、线程和长稳脚本的离线检查 |
+| **合计** | **165** | **1862** | |
 
 ### 1.3 测试环境要求
 
@@ -47,8 +50,8 @@
 
 ```
        ┌─────────────────────────────────┐
-       │        UI Tests (16)           │  ← qtbot, 模拟用户交互
-       │   test/ui_tests/test_*.py      │
+       │        UI Tests (59)           │  ← qtbot, 模拟用户交互
+       │   test/ui_tests/**/test_*.py   │
        └─────────────────────────────────┘
                        │
        ┌─────────────────────────────────┐
@@ -175,6 +178,7 @@ pytest test/ -v
 ```bash
 pytest test/core/llm/ -v
 pytest test/core/plugin/test_plugin_manager.py -v
+python -m pytest test/core/commands test/core/plugin/test_command_lifecycle.py test/ui_tests/shortcuts -q --tb=short -p no:cacheprovider
 ```
 
 ### 5.3 跳过慢速测试
@@ -269,20 +273,21 @@ def test_example(qtbot):
 
 ## 7. 模块测试文档
 
-详细测试用例请参考各模块文档（下表用例数为 `pytest --collect-only` 实测值，模块文档已与代码同步，见 §6.1 说明）：
+测试策略及历史用例说明见下列文档。当前数量以第 1.2 节和实际收集结果为准。
 
-| 模块 | 测试文档 | 测试用例数 |
-|------|----------|-----------|
-| DataProvider | [data-testing.md](core/data/data-testing.md) | 36 |
-| LLM 模块 | [llm-testing.md](core/llm/llm-testing.md) | 283 |
-| MCP 模块 | [mcp-testing.md](core/mcp/mcp-testing.md) | 93 |
-| 插件系统 | [plugin-testing.md](core/plugin/plugin-testing.md) | 225 |
-| 任务系统 | [task-testing.md](core/task/task-testing.md) | 72 |
-| UI 组件 | [ui-testing.md](ui_tests/ui-testing.md) | 101 |
-| 蓝图与 UIKit 同步守卫 | —（暂无模块文档，见 `test/uikit/`） | 33 |
-| 字体子系统 | —（暂无模块文档，见 `test/core/font/`） | 16 |
-| 版本号单一来源 | —（暂无模块文档，见 `test/core/test_version.py`） | 9 |
-| 工具与日志 | —（暂无模块文档，见 `test/utils/`） | 29 |
+| 模块 | 测试文档 |
+|---|---|
+| 快捷键与插件命令 | [快捷键回归](ui_tests/shortcuts/verification.md) |
+| DataProvider | [data-testing.md](core/data/data-testing.md) |
+| LLM 模块 | [llm-testing.md](core/llm/llm-testing.md) |
+| MCP 模块 | [mcp-testing.md](core/mcp/mcp-testing.md) |
+| 插件系统 | [plugin-testing.md](core/plugin/plugin-testing.md) |
+| 任务系统 | [task-testing.md](core/task/task-testing.md) |
+| UI 组件 | [ui-testing.md](ui_tests/ui-testing.md) |
+| 蓝图与 UIKit 同步守卫 | `test/uikit/` |
+| 字体子系统 | `test/core/font/` |
+| 版本号单一来源 | `test/core/test_version.py` |
+| 工具与日志 | `test/utils/` |
 
 > **原生 Setup 使用独立 Rust 测试**：TUI 由 `setup/` 下的 Rust + Ratatui + Crossterm 实现，
 > 集成测试位于 `setup/tests/`（仅 test 分支），运行 `cargo test --locked`。

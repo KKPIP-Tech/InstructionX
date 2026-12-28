@@ -768,7 +768,7 @@ class InstructionXMainWindow(QMainWindow):
             self._report_unsaved_appearance()
 
     def _open_llm_settings_dialog(self) -> None:
-        """Ctrl+L 直达统一设置窗口的提供商页面。"""
+        """打开统一设置窗口的提供商页面，默认快捷键为 Ctrl+L。"""
         self._show_settings(SettingsPage.PROVIDERS)
 
     def _update_container_style(self):

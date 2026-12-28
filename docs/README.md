@@ -114,7 +114,7 @@ docs/
 16. **[多语言子系统概述](core/i18n/overview.md)** - i18n 取词、语言切换与插件语言包
 17. **[可观测性与框架事件](core/observability/overview.md)** - 健康、指标与关联上下文
 18. **[运行时专项索引](core/runtime/overview.md)** - 应用关闭、框架更新、GitHub 凭据、插件宿主与外部 watchdog
-19. **[主窗口](ui/main-window.md)** - 界面组件详解与[设置使用说明](ui/settings.md)
+19. **[主窗口](ui/main-window.md)** - 界面组件详解、[设置使用说明](ui/settings.md)与[快捷键和插件命令](ui/shortcuts.md)
 20. **[原生 Setup / TUI](tui-setup.md)** - 安装、维护与发布验证
 21. **[可靠性部署与回滚](architecture/foundation-deployment-guide.md)** - 部署灰度与验收边界
 22. **[API 完整参考](api/full-reference.md)** - 所有 API 索引

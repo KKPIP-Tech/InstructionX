@@ -371,6 +371,7 @@ get_language_manager().plugin_language_changed.connect(self._on_plugin_language_
 - `core/plugin/plugin_interface.py` — IPlugin 框架实现（控件缓存逻辑）
 - `core/plugin/manager.py` — PluginManager 核心逻辑
 - `core/interfaces/plugin_services.py` — PluginServices DI 容器
+- `core/interfaces/i_commands.py` — 可选桌面命令接口。在构造或加载时用 `getattr(services, "commands", None)` 判空。接入保存时使用 `provide_save()`，其他命令用 `register()`，保留旧版降级路径并避免重复监听。见[快捷键与插件命令](docs/ui/shortcuts.md)。
 - `core/interfaces/i_plugin_info.py` — IPluginInfo 抽象接口
 - `core/interfaces/i_llm_service.py` — ILLMService 接口定义（`llm_facade` 的完整契约）
 - `core/mcp/plugin_interface.py` — IMCPTool / IMCPClient 接口定义（**注意：不在 `core/interfaces/` 下**）

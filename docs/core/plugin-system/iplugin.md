@@ -19,6 +19,12 @@ from core.plugin import IPlugin              # 推荐：框架实现，含控件
 from core.plugin.plugin_interface import IPlugin
 ```
 
+#### 可选的桌面命令
+
+在构造函数或 `on_plugin_loaded()` 中选择一处声明操作。通过 `getattr(self._services, "commands", None)` 判断桌面服务是否可用。使用 `provide_save()` 声明保存，使用 `register()` 声明其他操作。不要在加载钩子中创建界面。处理器接收的 `context.root` 就是当前成功挂载的控件。
+
+框架没有为 `IPlugin` 增加抽象方法。已加载的命令只在当前工作区生效，卸载前自动冻结，插件也可用返回的句柄主动撤销。接入和迁移示例见[快捷键与插件命令](../../ui/shortcuts.md)。
+
 > **重要**: 本文档混合描述了抽象接口规范和框架实现行为。以下标注了"框架实现"的内容
 > （如 `get_widget()`、控件缓存、`skill_icon` 动态加载等）定义在 `core/plugin/plugin_interface.py` 中。
 > `core/interfaces/i_plugin.py` 仅定义纯抽象接口（无缓存），供框架内部和高级场景使用。

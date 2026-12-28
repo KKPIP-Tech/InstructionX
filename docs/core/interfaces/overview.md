@@ -539,7 +539,8 @@ class MyPlugin(IPlugin):
 
 **作用**: 将插件所需的核心服务聚合到一个对象中，通过依赖注入传递给插件
 
-**属性（共 9 字段）**:
+**服务容器的 10 个字段**
+
 - `data_provider`: `DataProvider` - 数据提供者实例（失败时降级为 `None`）
 - `task_manager`: `BackgroundTaskManager` - 后台任务管理器实例（失败时降级为 `None`）
 - `llm_facade`: `ILLMService` - LLM 插件服务（实际为 `LLMPluginService` 单例，显式继承 `ILLMService`；无降级保护、始终注入）
@@ -549,10 +550,11 @@ class MyPlugin(IPlugin):
 - `font_manager`: `FontManager` - 字体管理器实例（`core/font`，安装/卸载/系统回退解析；无降级保护、始终注入，同 `logger`）
 - `localization`: `ILocalizationFacade` - 多语言取词门面（绑定本插件 UUID；实现为 `PluginI18nFacade`；无降级保护、始终注入；插件无语言包时优雅降级返回键名本身）
 - `observability`: `PluginObservability` - 绑定插件身份的健康、指标与关联上下文门面；始终注入，用法见[可观测性与框架事件](../observability/overview.md)
+- `commands` 为可选的 `IPluginCommands`。仅桌面加载时提供，默认 `None`。契约定义在 `i_commands.py`，包括 `Registration`、`CommandOwner`、`CommandContext`、`CommandResult`、`CommandStatus` 和 `PendingCommand`。见[快捷键与插件命令](../../ui/shortcuts.md)。
 
 **设计模式**: 依赖注入（Dependency Injection）
 
-> `PluginServices` 通过 `PluginManager._create_plugin_services()` 创建，并在插件加载时通过构造器参数注入。新版插件通过 `self._services` 访问，旧版插件可通过直接导入单例兼容访问。
+> `PluginServices` 通过 `PluginManager._create_plugin_services()` 创建，若构造器接收 `services` 则同时通过参数传入。调用加载钩子前，管理器统一设置 `self._services`。
 
 **推荐 IPlugin 基类**: 使用 `from core.plugin.plugin_interface import IPlugin`（含控件缓存等框架实现），而非 `core.interfaces` 中的纯抽象接口。
 

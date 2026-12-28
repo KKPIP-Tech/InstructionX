@@ -301,6 +301,12 @@ class MyPlugin(IPlugin):
 
 **判空要求**：`data_provider` / `task_manager` 在初始化失败时会被注入为 `None`，使用前必须判空；`mcp_manager` / `mcp_client` 本身就是 Optional，同样需要判空后再使用。`on_plugin_loaded` 由框架无参调用，不要在其中依赖外部传参。
 
+#### 可选的保存和快捷键
+
+桌面宿主在构造插件前提供 `services.commands`。兼容旧版时使用 `getattr(services, "commands", None)`，并保持原有保存按钮可用。在构造或加载钩子中声明一次，避免在每次创建界面时重复注册。接入某一操作后移除同一操作的旧监听，其他控件的局部输入照常保留。
+
+用 `provide_save(handler)` 处理当前文档的标准保存，用 `register("format", title="格式化", handler=handler, default_bindings=("F7, Ctrl+F",))` 暴露插件操作。处理器必须返回明确的终态或带当前请求号的异步回执。状态变化时用 `invalidate()` 刷新条件。详见[可执行示例、异步写入和旧版降级](../../ui/shortcuts.md)。
+
 ### 2.5 生命周期与热重载
 
 插件的主要生命周期回调：

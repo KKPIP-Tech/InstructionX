@@ -643,7 +643,7 @@ def _create_plugin_services(self, plugin_id: str) -> PluginServices:
     """
 ```
 
-**服务容器内容**（`core/interfaces/plugin_services.py`，9 字段）：
+**服务容器内容**（`core/interfaces/plugin_services.py`，10 字段）
 
 | 服务 | 类型 | 说明 |
 |------|------|------|
@@ -656,14 +656,19 @@ def _create_plugin_services(self, plugin_id: str) -> PluginServices:
 | `font_manager` | `FontManager` | 字体管理器（`core/font`，无降级保护、始终注入） |
 | `localization` | `ILocalizationFacade` | 多语言取词门面（绑定本插件 UUID，无降级保护、始终注入；实现为 `PluginI18nFacade`） |
 | `observability` | `PluginObservability` | 绑定本插件 UUID 的健康、指标与关联上下文门面，始终注入 |
+| `commands` | `IPluginCommands` | 可选的[桌面命令](../../ui/shortcuts.md)，无后端时为 `None` |
 
-**使用流程**（见 `manager.py` 的 `_load_plugin_from_directory()` 方法）：
+**桌面命令的发布时机**
+
+`_initialize_plugin_instance()` 在构造插件前将本次加载的命令门面写入服务容器。构造、加载钩子、自动 API 注册和加载事件都完成后，管理器重新核对实例身份并整体发布本次声明。任一步失败都不会发布这些命令。替换、卸载和批量重载在资源清理回调前冻结旧声明。手工注册已有实例不会重放加载钩子。
+
+**依赖注入过程节选**
 
 ```python
 # 1. PluginManager 在加载插件前创建服务容器（传入 plugin_id 绑定多语言取词门面）
 services = self._create_plugin_services(plugin_id)
 
-# 2. 将 services 注入插件（构造器参数为条件注入，实例属性为强制注入）
+# 2. 桌面后端会先为本次加载设置 services.commands，然后按原规则注入服务。
 # 仅当插件的 __init__ 包含 services 参数时才通过构造器传入
 if 'services' in [p.name for p in inspect.signature(plugin_class).parameters.values()]:
     plugin = plugin_class(services=services)
