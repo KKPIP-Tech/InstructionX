@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QAction, QKeyEvent
@@ -122,18 +122,27 @@ def check_save(window: InstructionXMainWindow) -> None:
     """验证只向已挂载目标派发，切页后宿主立即交还标准键。"""
     host = window._shortcuts
     page = SavePage()
+    run = Mock(return_value=CommandResult(CommandStatus.SUCCESS))
     with host.registry.loading(page.plugin_id) as batch:
         batch.commands.provide_save(page.save)
+        batch.commands.register("export", title="导出", handler=run,
+                                default_bindings=("Ctrl+S", "F11", "F8", "Ctrl+K, Ctrl+F"))
         batch.publish(page)
     assert not host.menu.save.shortcuts()
     window._on_skill_clicked(page)
     press_once(page.editor, host.menu.save)
     host.menu.save.trigger()
     assert page.calls == 2 and page.roots == 1
+    action, = host.menu.operations.actions()
+    assert [s.toString() for s in action.shortcuts()] == ["F8"]
+    press_once(page.editor, action)
+    action.trigger()
+    assert run.call_count == 2 and page.calls == 2
     window.work_area.clear()
     assert not host.menu.save.isEnabled() and not host.menu.save.shortcuts()
+    assert not host.menu.operations.actions()
     host.registry.clear()
-    print("PASS workspace.save")
+    print("PASS workspace.save and plugin commands")
 
 
 def main() -> None:

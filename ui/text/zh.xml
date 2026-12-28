@@ -869,5 +869,6 @@
     <text key="success">操作已完成。</text>
     <text key="unchanged">没有需要保存的更改。</text>
     <text key="failed">操作未完成，请检查插件状态和写入权限后重试。</text>
+    <text key="operations">当前插件操作</text>
   </group>
 </texts>

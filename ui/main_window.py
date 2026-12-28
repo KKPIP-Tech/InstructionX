@@ -293,6 +293,7 @@ class InstructionXMainWindow(QMainWindow):
         # 该插件名的语言，故一并接线
         manager.language_changed.connect(self._refresh_skill_names)
         manager.plugin_language_changed.connect(self._refresh_skill_names)
+        manager.plugin_language_changed.connect(self._shortcuts.retranslate)
 
     def show_at_startup(self) -> None:
         """仅在首次启动应用显示偏好，主窗口就绪后按用户选择打开一个插件。"""
