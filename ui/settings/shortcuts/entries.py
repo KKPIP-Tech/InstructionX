@@ -127,6 +127,7 @@ class Entries:
         if scope not in self._scenes:
             self._scenes[scope] = self.plan.scene(scope)
         keys = self._scenes[scope].get(key, ())
+        usable = tuple(seq for seq in keys if seq[0] not in self.service.focus.ambiguous)
         source = tr("shortcuts", "plugin", name=info.plugin) if command.owner else self._scope(None)
         filters = {Filter.ALL}
         if not command.owner:
@@ -136,6 +137,9 @@ class Entries:
         if key in self._modified:
             filters.add(Filter.CHANGED)
         notes = list(self._problems[key])
+        if usable != keys and scope == self.current:
+            notes.append(tr("shortcuts", "ambiguous"))
+            keys = usable
         if key in self.draft.invalid:
             notes.append(tr("shortcuts", "quarantined"))
         if key in self.service.catalog.malformed:

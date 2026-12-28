@@ -960,5 +960,6 @@ Correlation ID: {correlation_id}]]></text>
     <text key="standard.close">Close</text>
     <text key="checking">Checking desktop shortcuts. You can apply changes when the check finishes.</text>
     <text key="partial">Some desktop settings are unavailable. Known system keys are protected. Check your custom desktop shortcuts too.</text>
+    <text key="ambiguous">A local shortcut conflicts with this window. The overlapping binding is paused. Use the menu or change the shortcut.</text>
   </group>
 </texts>

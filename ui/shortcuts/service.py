@@ -26,6 +26,7 @@ from ui.shortcuts.catalog import Catalog
 from ui.shortcuts.codec import native, parse
 from ui.shortcuts.configuration import ShortcutConfiguration
 from ui.shortcuts.desktop import DesktopKeys
+from ui.shortcuts.focus import WindowFocus
 from ui.shortcuts.mount import WorkspaceMount
 from ui.shortcuts.workspace_menu import WorkspaceMenu
 from utils.logging_tools import LoggerManager, get_name
@@ -60,6 +61,8 @@ class ShortcutService(QObject):
         super().__init__(actions.window)
         self.actions = actions
         self.menu: WorkspaceMenu | None = None
+        self.focus = WindowFocus(self, actions)
+        self.focus.ambiguity.connect(self._ambiguous)
         self._closed = False
         self._refreshing = False
         self._notice: Notification | None = None
@@ -76,6 +79,13 @@ class ShortcutService(QObject):
         self.changed.connect(self.refresh)
         self.mount.changed.connect(self._mount_changed)
         self.catalog_changed.connect(self._sync_panel_hint)
+
+    @Slot()
+    def _ambiguous(self) -> None:
+        """Qt 明确报告歧义后暂停该入口，仍保留菜单和其他备选。"""
+        LoggerManager().warning(get_name(), "窗口与本地操作的快捷键有歧义，已让出重合按键")
+        self.availability_changed.emit()
+        Notification.info(self.actions.window, tr("shortcuts", "title"), tr("shortcuts", "ambiguous"))
 
     def load_preferences(self, provider: Callable[[], IDataProvider]) -> None:
         """配置读取失败时仍启用默认键，原因保留给设置页。"""
@@ -101,6 +111,7 @@ class ShortcutService(QObject):
             raise EditError(Problem.STALE)
         try:
             self.configuration.apply(draft, self._install)
+            self.focus.reset()
         finally:
             # 安装期间的插件卸载、切页或条件刷新需在发布完成后统一重算。
             QTimer.singleShot(0, self, self.refresh)
@@ -136,6 +147,7 @@ class ShortcutService(QObject):
         if self._notice is not None and isValid(self._notice):
             self._notice.close()
         self._notice = None
+        self.focus.reset()
         self.refresh()
 
     @Slot()
@@ -150,6 +162,8 @@ class ShortcutService(QObject):
             self.mount.validate()
             self.runner.retire()
             changed = self.catalog.sync()
+            if changed:
+                self.focus.reset()
             states = self._states()
             if states is None or self.catalog.revision != self.registry.revision:
                 QTimer.singleShot(0, self, self.refresh)
@@ -224,6 +238,7 @@ class ShortcutService(QObject):
             return
         self._closed = True
         self.configuration.closed = True
+        self.focus.close()
         self.runner.close()
         self.mount.clear()
         self.registry.clear()
