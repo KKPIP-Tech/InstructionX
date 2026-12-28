@@ -18,8 +18,7 @@
 完成换肤并安装焦点光环。
 """
 
-import uuid
-from typing import Dict, Optional, Set, Tuple
+from typing import Optional, Tuple
 from urllib.parse import urlparse
 
 from PySide6.QtCore import QSize, Qt
@@ -34,12 +33,13 @@ from core.llm.catalog import (
     CUSTOM_ADAPTER, PROVIDER_PRESETS, ProviderPreset, get_provider_preset,
 )
 from core.llm.config import ProviderConfig, get_llm_config
+from core.llm.instances import generate_instance_id, next_order as _next_order
 
 from . import theme as _theme_module
 from .constants import (
-    CUSTOM_INSTANCE_ID_PREFIX, EDITOR_DIALOG_CREATE_HEIGHT,
+    EDITOR_DIALOG_CREATE_HEIGHT,
     EDITOR_DIALOG_WIDTH, FORM_BUTTON_HEIGHT, FORM_DIALOG_SPACING,
-    FORM_FIELD_GAP, FORM_INPUT_HEIGHT, INSTANCE_ID_SUFFIX_LENGTH,
+    FORM_FIELD_GAP, FORM_INPUT_HEIGHT,
     PRESET_ICON_SIZE, PRESET_ITEM_HEIGHT,
 )
 from .icons import provider_icon_pixmap
@@ -53,46 +53,6 @@ MODE_EDIT = "edit"      # 编辑既有实例
 
 # 预设类型列表项的 preset_id 数据角色（None 表示「自定义 OpenAI 兼容服务」项）
 _ROLE_PRESET_ID = Qt.ItemDataRole.UserRole
-
-
-def generate_instance_id(
-    preset_id: Optional[str],
-    existing_ids: Set[str],
-) -> str:
-    """生成不冲突的实例 id
-
-    规则：预设实例在该预设尚无实例时直接使用 ``preset_id``
-    （保证旧配置向后兼容）；否则生成
-    ``f"{preset_id 或 custom}-{uuid4().hex[:8]}"`` 短码 id，冲突时重试。
-
-    Args:
-        preset_id: 关联预设 id（自定义实例为 None）
-        existing_ids: 已存在的实例 id 集合
-
-    Returns:
-        str: 唯一的实例 id
-    """
-    if preset_id and preset_id not in existing_ids:
-        return preset_id
-    prefix = preset_id or CUSTOM_INSTANCE_ID_PREFIX
-    while True:
-        candidate = f"{prefix}-{uuid.uuid4().hex[:INSTANCE_ID_SUFFIX_LENGTH]}"
-        if candidate not in existing_ids:
-            return candidate
-
-
-def _next_order(providers: Dict[str, ProviderConfig]) -> int:
-    """计算新实例的排序权重（现有最大 order + 1，空列表为 0）
-
-    Args:
-        providers: 现有实例 id → 配置映射
-
-    Returns:
-        int: 新实例应使用的 order 值
-    """
-    if not providers:
-        return 0
-    return max(cfg.order for cfg in providers.values()) + 1
 
 
 def _base_url_subtitle(url: str) -> str:

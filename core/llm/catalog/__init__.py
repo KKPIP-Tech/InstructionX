@@ -14,7 +14,7 @@
 from pathlib import Path
 from typing import Optional
 
-from .provider_presets import CUSTOM_ADAPTER, PROVIDER_PRESETS, ProviderPreset
+from .provider_presets import COMPATIBLE_PRESETS, CUSTOM_ADAPTER, PROVIDER_PRESETS, ProviderPreset
 from .model_presets import PRESET_MODELS
 
 
@@ -31,7 +31,7 @@ def get_provider_preset(preset_id: str) -> Optional[ProviderPreset]:
     Returns:
         Optional[ProviderPreset]: 预设元数据，不存在时返回 None
     """
-    return PROVIDER_PRESETS.get(preset_id)
+    return PROVIDER_PRESETS.get(preset_id) or COMPATIBLE_PRESETS.get(preset_id)
 
 
 def get_preset_logo_path(preset_id: str) -> Optional[str]:
@@ -54,6 +54,7 @@ def get_preset_logo_path(preset_id: str) -> Optional[str]:
 
 
 __all__ = [
+    "COMPATIBLE_PRESETS",
     "CUSTOM_ADAPTER",
     "LOGO_DIR",
     "PROVIDER_PRESETS",

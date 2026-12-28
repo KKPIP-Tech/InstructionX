@@ -93,6 +93,7 @@ class OllamaProvider(BaseProvider):
         self._generate_endpoint = "/api/generate"
         self._embedding_endpoint = "/api/embeddings"
         self._models_endpoint = "/api/tags"
+        self._models_response_key = "models"
         # Ollama 默认端口
         if not self.base_url:
             self.base_url = "http://localhost:11434"

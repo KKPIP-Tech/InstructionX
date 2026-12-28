@@ -14,6 +14,7 @@ LLM Provider 的配置管理由两个核心类负责：`ProviderConfig` 管理�
 
 - **预设与实例分离**：配置中的每个 Provider 是一个**实例**，通过 `preset_id` 关联 `core/llm/catalog/` 中的预设目录（`preset_id=None` 表示完全自定义，固定使用 `openai-compatible` 兜底适配器）。
 - **目录即默认值**：首次运行不再自动写入内置提供商模板，配置文件只存用户显式创建/修改的实例；删除的实例不会在下次启动时复活。
+- **原生预设与兼容地址**。保留 OpenAI、SiliconFlow、智谱 GLM、MiniMax 和 Ollama 的原生目录。另有 `COMPATIBLE_PRESETS` 提供 DeepSeek API、Kimi Coding、Moonshot AI 中国区和国际区、Groq 的基础地址。两组均通过 `get_provider_preset()` 检索。兼容地址沿用 `openai-compatible`，不自动填入密钥、猜测模型或保证账号套餐支持模型列表。
 - **schema v2**：配置文件顶层含 `version: 2`；无 `version` 键的历史文件按 v1 处理，加载时自动迁移（先备份再写回）。
 
 ---
@@ -145,7 +146,7 @@ def get_provider(self, name: str) -> Optional[ProviderConfig]
 def add_provider(self, name: str, config: ProviderConfig) -> None
 ```
 
-添加或更新实例配置（无返回值）。写入内存后**立即落盘**，并随保存触发变更通知。
+添加或更新实例配置（无返回值）。先原子写入候选集合，再发布到内存并触发变更通知。直接获取的旧实例仍是可变对象，需要隔离编辑时应先复制。
 
 #### remove_provider()
 
@@ -192,6 +193,14 @@ def save_config(self) -> None
 将全部实例配置序列化为 v2 schema 并原子写入 `config/llm_providers.json`（api_key 落盘前做 Base64 编码，仅为编码非加密），随后触发变更通知（`version + 1`）。
 
 ---
+
+### 3.4 设置页草稿
+
+`ProviderDraft.edit()` 复制当前实例及嵌套配置，`create()` 使用与旧入口相同的 ID 和排序规则。原密钥保留在草稿内，不回填到文本框。设置新密钥时记录协议、主机和有效端口。更改来源后必须重新输入密钥或明确清除，地址中不能包含用户信息、查询参数或片段。自定义兼容服务和 Ollama 可在无密钥时查询模型。
+
+`LLMConfig.commit_provider()` 在进程内比较同一实例的编辑前快照。冲突抛出 `ProviderConflictError`，主文件写入失败不发布内存、不更新缓存、不发通知。实例保存成功后更新派生缓存并发送一次包含实例 ID 的通知。缓存更新失败返回 `False`，主配置仍已生效。删除实例或变更地址会清理旧地址的模型缓存。直接查询实例、全部实例和已启用实例时，运行中的 `LLMProvider` 也按整数版本计数惰性刷新。
+
+草稿中的检测和获取模型由临时适配器调用 `query_remote_models()`，仅发起一次 GET，不使用重定向、默认模型或缓存作为连通证据。OpenAI 兼容接口使用 `/models`，Ollama 使用 `/api/tags`。MiniMax 使用内置目录，无模型列表请求。检测不保存配置，显式获取的列表在保存时才写入实例缓存。模型按预设、实际获取、用户覆写的顺序合并。隐藏目录模型保留其覆写，自建模型可以删除。
 
 ## 4. 模型缓存
 

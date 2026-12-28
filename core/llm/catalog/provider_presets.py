@@ -12,6 +12,7 @@ Classes:
 
 数据:
     PROVIDER_PRESETS: preset_id -> ProviderPreset 的只读目录表
+    COMPATIBLE_PRESETS: 仅预填基础地址的 OpenAI 兼容模板
     CUSTOM_ADAPTER: 自定义实例使用的兜底适配器家族键
 """
 
@@ -129,4 +130,17 @@ PROVIDER_PRESETS: Dict[str, ProviderPreset] = {
         models_url="https://ollama.com/library",
         logo_filename="ollama.png",
     ),
+}
+
+# OpenAI 兼容地址模板单独维护。它们共用现有协议，不向原生厂商目录
+# 注册新适配器、品牌图标或模型能力。实例保存后始终优先使用自己的地址。
+COMPATIBLE_PRESETS: Dict[str, ProviderPreset] = {
+    key: ProviderPreset(key, name, CUSTOM_ADAPTER, url)
+    for key, name, url in (
+        ("deepseek", "DeepSeek API", "https://api.deepseek.com"),
+        ("kimi-coding", "Kimi Coding", "https://api.kimi.com/coding/v1"),
+        ("moonshotai-cn", "Moonshot AI (CN)", "https://api.moonshot.cn/v1"),
+        ("moonshotai", "Moonshot AI", "https://api.moonshot.ai/v1"),
+        ("groq", "Groq", "https://api.groq.com/openai/v1"),
+    )
 }

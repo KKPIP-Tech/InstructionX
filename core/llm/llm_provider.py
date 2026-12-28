@@ -278,7 +278,9 @@ class LLMProvider:
         检查，保证同一次变更只刷新一次。
         """
         current_version = getattr(self._config, "version", None)
-        if current_version is None or current_version == self._loaded_config_version:
+        # 只有提供整数变更计数的配置源支持惰性刷新。未提供计数的注入实现
+        # 应继续使用其当前实例，不能被默认的 LLMConfig 单例替换。
+        if not isinstance(current_version, int) or current_version == self._loaded_config_version:
             return
         with self._lock:
             if self._loaded_config_version == getattr(self._config, "version", None):
@@ -373,6 +375,7 @@ class LLMProvider:
         Returns:
             Optional[ILLM]: 提供商实例，如果不存在返回 None
         """
+        self._refresh_config_if_needed()
         return self._providers.get(name)
 
     def get_all_providers(self) -> Dict[str, ILLM]:
@@ -381,6 +384,7 @@ class LLMProvider:
         Returns:
             Dict[str, ILLM]: 提供商名称到实例的映射字典
         """
+        self._refresh_config_if_needed()
         return self._providers.copy()
 
     def get_enabled_providers(self, feature: str = "chat") -> Dict[str, ILLM]:
@@ -394,6 +398,7 @@ class LLMProvider:
         Returns:
             Dict[str, ILLM]: 符合条件的提供商实例字典
         """
+        self._refresh_config_if_needed()
         result = {}
         enabled_configs = self._config.get_enabled_providers(feature)
 

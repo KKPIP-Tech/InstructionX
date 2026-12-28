@@ -325,8 +325,11 @@ core/
     provider_supervisor.py  # 单 worker 模型刷新、真实健康结果、失败熔断与半开恢复
     model_schema.py         # 统一模型 schema：capabilities 闭集/normalize_model_entry/
                             #   merge_model_entries 三路合并/infer_model_group
+    instances.py            # Provider 实例 ID 与排序规则，旧编辑入口仍导出 generate_instance_id
+    provider_draft.py / model_draft.py # 实例编辑快照、密钥归属、模型覆写，显式保存时检查同一实例冲突
+    provider_probe.py       # 只读检测草稿模型接口，短生命周期适配器，不使用缓存或内置目录冒充成功
     catalog/                # 提供商预设目录（随程序发布只读）：ProviderPreset/PROVIDER_PRESETS（5 家）、
-                            #   PRESET_MODELS、logos/、CUSTOM_ADAPTER="openai-compatible"
+                            #   COMPATIBLE_PRESETS（5 个兼容地址模板）、PRESET_MODELS、logos/、CUSTOM_ADAPTER="openai-compatible"
     plugin_service.py       # LLMPluginService 单例：插件侧门面（ILLMService 显式实现，
                             #   会话管理、工具调用、list_providers/get_models、定价热更新）
     tool_call_executor.py   # ToolRegistry（register/register_typed）+ ToolCallExecutor
