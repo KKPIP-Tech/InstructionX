@@ -23,6 +23,7 @@ from core.interfaces import CommandResult, CommandStatus
 from core.observability.sanitize import sanitize_text
 from ui.shortcuts.actions import WindowActions
 from ui.shortcuts.catalog import Catalog
+from ui.shortcuts.chords import ChordDispatcher
 from ui.shortcuts.codec import native, parse
 from ui.shortcuts.configuration import ShortcutConfiguration
 from ui.shortcuts.desktop import DesktopKeys
@@ -73,6 +74,7 @@ class ShortcutService(QObject):
         self.desktop = DesktopKeys(self)
         self.desktop.updated.connect(self._desktop_changed)
         self.mount = WorkspaceMount(self, self.registry)
+        self.chords = ChordDispatcher(self.focus, self.mount, self.catalog, self.registry, self.configuration)
         callbacks = Callbacks(self.mount.root_for, self.refresh, post, self._feedback, self._log_error)
         self.runner = CommandRunner(self.registry, callbacks)
         self.completed.connect(self._complete, Qt.ConnectionType.QueuedConnection)
@@ -89,6 +91,7 @@ class ShortcutService(QObject):
 
     def load_preferences(self, provider: Callable[[], IDataProvider]) -> None:
         """配置读取失败时仍启用默认键，原因保留给设置页。"""
+        self.chords.cancel()
         self.configuration.load(ShortcutStore(provider, parse))
         self.desktop.check(self.catalog.policy)
         self.refresh()
@@ -107,6 +110,7 @@ class ShortcutService(QObject):
 
     def apply(self, draft: BindingDraft) -> None:
         """应用设置并通知依赖者。失败保留原草稿并将校验或存储异常交给设置页。"""
+        self.chords.cancel()
         if self.desktop.pending:
             raise EditError(Problem.STALE)
         try:
@@ -130,6 +134,7 @@ class ShortcutService(QObject):
         """接入已有编辑菜单，保留其他框架动作的身份和顺序。"""
         self.menu = WorkspaceMenu(edit, self.actions)
         self.menu.requested.connect(self._action_requested)
+        edit.aboutToShow.connect(self.chords.cancel)
         edit.aboutToShow.connect(self.refresh)
         self.refresh()
 
@@ -204,6 +209,7 @@ class ShortcutService(QObject):
     def retranslate(self) -> None:
         """响应语言切换，保留命令与待处理请求。"""
         if self.menu is not None and not self._closed:
+            self.chords.cancel()
             self.menu.retranslate()
             self.catalog.sync(language=True)
             self.refresh()
@@ -229,7 +235,7 @@ class ShortcutService(QObject):
         }
         notify, fallback = display[status]
         message = sanitize_text(result.message) if isinstance(result.message, str) else ""
-        title = self.actions.actions[target.command_id].text()
+        title = self.actions.caption(self.actions.actions[target.command_id])
         self._notice = notify(self.actions.window, title, message or fallback)
 
     def close(self) -> None:

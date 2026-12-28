@@ -1006,5 +1006,7 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="checking">Vérification des raccourcis du bureau. Attendez la fin pour appliquer vos modifications.</text>
     <text key="partial">Réglages du bureau partiellement accessibles. Les touches système connues sont protégées. Vérifiez vos propres raccourcis.</text>
     <text key="ambiguous">Un raccourci local est prioritaire. La combinaison en conflit est suspendue. Utilisez le menu ou modifiez le raccourci.</text>
+    <text key="waiting">{first} · Puis {options} · Échap pour annuler</text>
+    <text key="mismatch">Aucun raccourci correspondant. Séquence annulée.</text>
   </group>
 </texts>
