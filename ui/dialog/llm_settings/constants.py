@@ -7,6 +7,8 @@
 
 from typing import Dict, Tuple
 
+from core.llm.instances import CUSTOM_INSTANCE_ID_PREFIX, INSTANCE_ID_SUFFIX_LENGTH
+
 
 # ==================== 主对话框尺寸（dialog 主壳使用） ====================
 
@@ -183,10 +185,6 @@ EDITOR_DIALOG_CREATE_HEIGHT = 460
 # 编辑器「选择类型」页预设列表项高度与图标尺寸
 PRESET_ITEM_HEIGHT = 56
 PRESET_ICON_SIZE = 32
-# 新建实例 id 的随机短码长度（uuid4 hex 前缀）
-INSTANCE_ID_SUFFIX_LENGTH = 8
-# 自定义实例 id 前缀
-CUSTOM_INSTANCE_ID_PREFIX = "custom"
 
 # 模型编辑对话框最小宽度
 MODEL_EDIT_DIALOG_WIDTH = 500

@@ -122,6 +122,7 @@ class BaseProvider(ILLM):
 
     # 子类需要定义这些类属性
     _models_endpoint: str = ""
+    _models_response_key: str = "data"
     _chat_endpoint: str = ""
     _embedding_endpoint: str = ""
 
@@ -190,6 +191,34 @@ class BaseProvider(ILLM):
         return CacheInfo()
 
     # ==================== 模型获取与缓存 ====================
+
+    def query_remote_models(self) -> List[ModelInfo]:
+        """对模型接口发起一次只读查询，供设置页使用隔离的适配器实例调用。
+
+        不重定向、不读写缓存、不用默认模型兜底。返回服务端实际列表。
+        未提供接口时抛出 NotImplementedError，网络或响应格式错误直接上报给探测服务。
+        """
+        if not self._models_endpoint:
+            raise NotImplementedError("当前适配器没有模型列表接口")
+        with self._session_lock:
+            response = self._get_session().request(
+                method="GET", url=f"{self.base_url}{self._models_endpoint}",
+                timeout=(self.connect_timeout, self.timeout), allow_redirects=False,
+            )
+        if response.status_code in (requests.codes.unauthorized, requests.codes.forbidden):
+            raise AuthenticationError("模型接口拒绝认证", status_code=response.status_code)
+        if response.status_code != requests.codes.ok:
+            raise APIError("模型接口请求失败", status_code=response.status_code)
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise ValueError("模型接口未返回对象")
+        items = payload.get(self._models_response_key)
+        if not isinstance(items, list) or payload.get("error"):
+            raise ValueError("模型响应缺少列表")
+        models = self._parse_models_response(payload)
+        if items and (not models or any(not isinstance(model.id, str) for model in models)):
+            raise ValueError("模型列表中没有可识别的条目")
+        return models
 
     def _fetch_models_from_api(self) -> List[ModelInfo]:
         """从 API 获取模型列表

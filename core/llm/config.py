@@ -26,6 +26,7 @@ import logging
 import os
 import shutil
 import threading
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, Any, Optional, List
@@ -239,6 +240,10 @@ class ProviderConfig:
         )
 
 
+class ProviderConflictError(RuntimeError):
+    """提交草稿时，原实例已经被其他操作替换、删除或占用。"""
+
+
 class LLMConfig:
     """LLM 提供商配置管理类（单例）
 
@@ -281,6 +286,7 @@ class LLMConfig:
         if getattr(self, "_initialized", False):
             return
         self._providers: Dict[str, ProviderConfig] = {}
+        self._write_lock = threading.RLock()
         self._subscribers: List[ConfigChangeCallback] = []
         self._version: int = 0
         self._load_config()
@@ -461,20 +467,72 @@ class LLMConfig:
         将当前内存中的所有提供商配置序列化为 v2 schema 并保存到配置文件，
         随后触发变更通知（version +1）。
         """
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        with self._write_lock:
+            self._write_providers(self._providers)
+        self._notify(provider_name=None)
 
+    @staticmethod
+    def _write_providers(providers: Dict[str, ProviderConfig]) -> None:
+        """按原有 v2 格式写入候选集合。写入失败向调用方抛出且不发布。"""
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         data: Dict[str, Any] = {
             "version": CONFIG_SCHEMA_VERSION,
             "providers": {}
         }
-        for name, config in self._providers.items():
+        for name, config in providers.items():
             provider_dict = config.to_dict()
             # api_key 落盘前做 Base64 编码(仅为编码非加密,内存中始终保持明文)
             provider_dict["api_key"] = encode_secret(provider_dict.get("api_key", ""))
             data["providers"][name] = provider_dict
 
         _atomic_write_json(CONFIG_FILE, data)
-        self._notify(provider_name=None)
+
+    def commit_provider(
+        self, name: str, expected: Optional[ProviderConfig], replacement: Optional[ProviderConfig],
+        *, fetched: Optional[List[Dict[str, Any]]] = None,
+    ) -> bool:
+        """按实例 ID 和编辑前快照提交一次变更。expected 为空表示新增，replacement 为空表示删除。
+
+        配置写入失败或快照过期（ProviderConflictError）不改变内存和版本。
+        fetched 只在显式拉取后提供。返回 False 仅表示配置已保存但派生缓存没能更新。
+        """
+        with self._write_lock:
+            current = self._providers.get(name)
+            original = expected.to_dict() if expected is not None else None
+            if (current.to_dict() if current is not None else None) != original:
+                raise ProviderConflictError(name)
+            candidate = self._providers.copy()
+            if replacement is None:
+                if current is None:
+                    raise ProviderConflictError(name)
+                del candidate[name]
+            else:
+                candidate[name] = deepcopy(replacement)
+            self._write_providers(candidate)
+            self._providers = candidate
+            changed = current is None or replacement is None or current.base_url != replacement.base_url
+            cache_ok = self._commit_cache(name, fetched, changed)
+        # 回调可能重新查询或保存其他实例，不能持锁等待 UI 线程。
+        self._notify(provider_name=name)
+        return cache_ok
+
+    def _commit_cache(self, name: str, fetched: Optional[List[Dict[str, Any]]], reset: bool) -> bool:
+        """更新显式拉取的列表，或在地址变化、删除和复用 ID 时丢弃旧缓存。"""
+        if fetched is None and not reset:
+            return True
+        try:
+            cache = self._load_models_cache()
+            if fetched is not None:
+                cache[name] = fetched
+            elif name in cache:
+                del cache[name]
+            else:
+                return True
+            self._save_models_cache(cache)
+            return True
+        except (OSError, TypeError, ValueError) as exc:
+            logger.warning("实例配置已保存，模型缓存未更新: %s", type(exc).__name__)
+            return False
 
     # ==================== 实例查询与增删 ====================
 
@@ -519,14 +577,17 @@ class LLMConfig:
     def add_provider(self, name: str, config: ProviderConfig) -> None:
         """添加或更新提供商配置
 
-        写入内存后立即落盘，并随保存触发变更通知。
+        先保存完整集合再更新内存，随后触发变更通知。
 
         Args:
             name: 提供商实例 id
             config: 提供商配置对象
         """
-        self._providers[name] = config
-        self.save_config()
+        with self._write_lock:
+            candidate = {**self._providers, name: config}
+            self._write_providers(candidate)
+            self._providers = candidate
+        self._notify(provider_name=None)
 
     def remove_provider(self, name: str) -> bool:
         """移除提供商配置
@@ -540,11 +601,15 @@ class LLMConfig:
         Returns:
             bool: 是否成功移除
         """
-        if name in self._providers:
-            del self._providers[name]
-            self.save_config()
-            return True
-        return False
+        with self._write_lock:
+            if name not in self._providers:
+                return False
+            candidate = self._providers.copy()
+            del candidate[name]
+            self._write_providers(candidate)
+            self._providers = candidate
+        self._notify(provider_name=None)
+        return True
 
     @property
     def config_file_path(self) -> Path:
@@ -567,9 +632,10 @@ class LLMConfig:
             provider_name: 提供商实例 id
             models: 模型信息列表
         """
-        cache = self._load_models_cache()
-        cache[provider_name] = models
-        self._save_models_cache(cache)
+        with self._write_lock:
+            cache = self._load_models_cache()
+            cache[provider_name] = models
+            self._save_models_cache(cache)
 
     def load_models_cache(self, provider_name: str) -> Optional[List[Dict[str, Any]]]:
         """从缓存加载模型列表
