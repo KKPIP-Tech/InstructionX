@@ -37,6 +37,8 @@ from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
 from ui.window_display import WindowDisplayActions
+from ui.shortcuts.actions import WindowActions
+from core.commands import builtins
 from ui.tray import TrayIconManager
 from ui.dialog.close_confirm_dialog import CloseChoice, CloseConfirmDialog
 from ui.dialog.update_dialog import UpdateDialog
@@ -159,8 +161,6 @@ def _draw_shadow_tiles(painter: QPainter, pixmap: QPixmap,
 THEME_SETTING_KEY = "theme"
 SKILLS_PANEL_MODE_SETTING_KEY = "skills_panel_mode"
 _WINDOW_RESIZE_MARGIN = 8
-_PLUGIN_MANAGEMENT_SHORTCUT = "Ctrl+P"
-_PROVIDER_SETTINGS_SHORTCUT = "Ctrl+L"
 
 # 托盘图标路径（基于本文件位置推导，与 main.py 中窗口图标同一推导方式，
 # 避免相对 CWD 失效）
@@ -241,6 +241,7 @@ class InstructionXMainWindow(QMainWindow):
         self._container_layout.addWidget(self._title_bar)
 
         # 创建菜单栏并移到标题栏
+        self._window_actions = WindowActions(self)
         self._display_actions = WindowDisplayActions(self, self._title_bar, self._container_layout)
         self._settings_dialog: Optional[SettingsDialog] = None
         self._create_menus()
@@ -442,17 +443,14 @@ class InstructionXMainWindow(QMainWindow):
         menu_bar.setNativeMenuBar(False)
         self._title_bar.set_menu_bar(menu_bar)
         self._create_edit_menu(menu_bar)
-        self._register_provider_shortcut()
+        self._attach_window_actions()
         self._retranslate_ui()
 
     def _create_edit_menu(self, menu_bar: QMenuBar) -> None:
         """按插件管理、当前窗口显示和设置入口分组。"""
         self._menu_edit = menu_bar.addMenu("")
         self._action_plugin_manage = QAction(self)
-        self._action_plugin_manage.setShortcut(_PLUGIN_MANAGEMENT_SHORTCUT)
         self._action_plugin_manage.triggered.connect(self._open_plugin_management_dialog)
-        # 与菜单共用同一动作，保证全屏隐藏标题栏后快捷键仍然有效。
-        self.addAction(self._action_plugin_manage)
         self._menu_edit.addAction(self._action_plugin_manage)
         self._action_github_keys = QAction(self)
         self._action_github_keys.triggered.connect(self._open_github_key_manager)
@@ -467,13 +465,19 @@ class InstructionXMainWindow(QMainWindow):
         self._action_settings.triggered.connect(self._open_settings)
         self._menu_edit.addAction(self._action_settings)
 
-    def _register_provider_shortcut(self) -> None:
-        """将原有提供商快捷键绑定到主窗口，标题栏隐藏时也能响应。"""
+    def _attach_window_actions(self) -> None:
+        """让菜单和直达 Provider 的独立动作共用窗口命令表。"""
         self._action_llm_settings = QAction(self)
-        self._action_llm_settings.setShortcut(_PROVIDER_SETTINGS_SHORTCUT)
-        self._action_llm_settings.setAutoRepeat(False)
         self._action_llm_settings.triggered.connect(self._open_llm_settings_dialog)
-        self.addAction(self._action_llm_settings)
+        self._window_actions.attach({
+            builtins.MANAGE_PLUGINS: self._action_plugin_manage,
+            builtins.GITHUB_KEYS: self._action_github_keys,
+            builtins.INSTALL_PLUGIN: self._action_github_install,
+            builtins.PROVIDERS: self._action_llm_settings,
+            builtins.FULL_SCREEN: self._display_actions.full_screen,
+            builtins.SKILLS_PANEL: self._display_actions.skills_visible,
+            builtins.SETTINGS: self._action_settings,
+        })
 
     def _retranslate_ui(self) -> None:
         """初始化与切换语言时只更新动作文案，保留快捷键和勾选状态。"""

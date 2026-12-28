@@ -70,7 +70,7 @@ graph TB
 | 显示技能面板 | `F12` | 切换当前窗口的面板可见性 |
 | 设置… |  | 打开[设置窗口](settings.md)，默认显示界面设置 |
 
-`Ctrl+L` 可直达 Provider 设置。`_register_provider_shortcut()` 把这个动作注册到主窗口，不占用菜单位置。插件管理、全屏与显示技能面板的菜单项也分别与主窗口共用同一动作，隐藏标题栏后仍可使用快捷键。F11 和 F12 不修改下次启动的布局。
+`Ctrl+L` 可直达 Provider 设置。`_attach_window_actions()` 将它与其余窗口动作一起注册到 `WindowActions`，不占用菜单位置。插件管理、全屏与显示技能面板的菜单项也分别与主窗口共用同一动作，隐藏标题栏后仍可使用快捷键。F11 和 F12 不修改下次启动的布局。
 
 `_create_menus()` 将 `QMenuBar` 嵌入标题栏，`_create_edit_menu()` 创建上述分组。`_retranslate_ui()` 在初始化和收到 `LanguageManager.language_changed` 时更新文案，保持快捷键和勾选状态。
 
