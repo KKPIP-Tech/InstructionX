@@ -187,3 +187,29 @@ def test_fixed_and_reserved_keys_from_disk_or_recorder(desktop):
     for key in ((), (0,), (1, 2, 3)):
         assert h.service.catalog.check(PROVIDERS, key) == Problem.INVALID
     assert disk[STORAGE_KEY] == draft.base.raw and not h.store.set_plugin_data.called
+
+
+def test_restore_after_transfer_requires_resolving_new_collision(desktop, qtbot):
+    """单项重置不能悄悄把同键交给两个操作。确认转回后才写盘并替换动作。"""
+    h = desktop
+    stored = {"version": 1, "overrides": {MANAGE_PLUGINS: [], OWNER: ["Ctrl+P"]}}
+    disk = _disk(h, stored)
+    plugin = h.install("local", _declare)
+    h.open(plugin)
+    draft = h.service.configuration.draft()
+    draft.reset(MANAGE_PLUGINS)
+    with pytest.raises(EditError, match="overlap"):
+        h.service.apply(draft)
+    assert draft.dirty and not h.store.set_plugin_data.called
+    assert disk[STORAGE_KEY] == stored
+    assert _keys(h, OWNER) == ["Ctrl+P"] and not _keys(h, MANAGE_PLUGINS)
+    qtbot.keyClick(plugin.page, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    assert plugin.run.call_count == 1
+    key = parse("Ctrl+P")
+    proposal = draft.preview(MANAGE_PLUGINS, key, key)
+    assert proposal.transfer
+    draft.accept(proposal)
+    h.service.apply(draft)
+    assert h.store.set_plugin_data.call_count == 1
+    assert _keys(h, MANAGE_PLUGINS) == ["Ctrl+P"] and not _keys(h, OWNER)
+    assert disk[STORAGE_KEY]["overrides"] == {MANAGE_PLUGINS: ["Ctrl+P"], OWNER: []}
