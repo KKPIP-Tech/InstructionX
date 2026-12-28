@@ -711,8 +711,8 @@ class InstructionXMainWindow(QMainWindow):
             # 加载失败时使用默认主题，但不静默吞掉错误
             self._logger.warning(get_name(), f"加载保存的主题设置失败，使用默认主题: {e}")
 
-    def _save_theme(self, theme: str):
-        """保存主题设置到 DataProvider"""
+    def _save_theme(self, theme: str) -> bool:
+        """保存主题标识，返回写入结果。此处只处理存储和日志。"""
         try:
             provider = DataProvider()
             # 确保应用配置插件已注册
@@ -726,10 +726,11 @@ class InstructionXMainWindow(QMainWindow):
                 APP_CONFIG_PLUGIN_ID, THEME_SETTING_KEY,
                 theme, DataNamespace.PRIVATE, notify=False
             )
+            return True
         except Exception as e:
             # 保存失败不阻断主题切换，但记录日志便于排查
             self._logger.warning(get_name(), f"保存主题设置失败: {e}")
-            self._report_unsaved_appearance()
+            return False
 
     def _load_saved_skills_panel_mode(self) -> None:
         """读取 Skills Area 模式；读取失败或值非法时回退默认紧凑模式。"""
@@ -752,8 +753,8 @@ class InstructionXMainWindow(QMainWindow):
             saved_mode = SKILLS_PANEL_DEFAULT_MODE
         self._skills_panel_mode = saved_mode
 
-    def _save_skills_panel_mode(self) -> None:
-        """保存当前 Skills Area 模式，失败不阻断本次界面切换。"""
+    def _save_skills_panel_mode(self) -> bool:
+        """保存当前技能面板密度并返回写入结果，允许在无设置窗口时独立调用。"""
         try:
             DataProvider().set_plugin_data(
                 APP_CONFIG_PLUGIN_ID,
@@ -762,9 +763,10 @@ class InstructionXMainWindow(QMainWindow):
                 DataNamespace.PRIVATE,
                 notify=False,
             )
+            return True
         except Exception as exc:
             self._logger.warning(get_name(), f"保存技能区模式失败: {exc}")
-            self._report_unsaved_appearance()
+            return False
 
     def _report_unsaved_appearance(self) -> None:
         """保留当前外观，并向设置页说明偏好未保存。"""
@@ -789,7 +791,8 @@ class InstructionXMainWindow(QMainWindow):
         if panel is not None:
             panel.set_display_mode(mode)
         self._update_skills_mode_action()
-        self._save_skills_panel_mode()
+        if not self._save_skills_panel_mode():
+            self._report_unsaved_appearance()
 
     def _update_skills_mode_action(self) -> None:
         """同步编辑菜单动作的模式文案和提示。"""
@@ -830,7 +833,8 @@ class InstructionXMainWindow(QMainWindow):
         """从菜单或设置界面应用并保存主题偏好（含跟随系统）。"""
         self._current_theme = mode
         apply_uikit_theme(QApplication.instance(), mode)
-        self._save_theme(mode)
+        if not self._save_theme(mode):
+            self._report_unsaved_appearance()
 
     def _open_llm_settings_dialog(self) -> None:
         """AI 菜单和 Ctrl+L 共用设置窗口，只有显式保存后才刷新运行时。"""
