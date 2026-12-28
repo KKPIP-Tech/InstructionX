@@ -1,0 +1,185 @@
+"""统一设置窗口，固定分类导航，按需创建并保留各页。"""
+
+from enum import Enum, auto
+
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal, Slot
+from PySide6.QtGui import QIcon, QResizeEvent
+from PySide6.QtWidgets import (
+    QButtonGroup, QDialog, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget,
+)
+
+from core.i18n import get_language_manager, tr
+from InstructionX_UIKit import T, get_pixmap
+from InstructionX_UIKit.components import ComboBox
+from InstructionX_UIKit.theme import ThemeManager
+from ui.rhi_surface import prepare_rhi_surface
+
+from .about import AboutPage
+from .appearance import AppearancePage
+from .common import ICON_SIZE, PAGE_SPACING, action_button
+from .style import settings_style
+
+_INITIAL = QSize(1000, 700)
+_MINIMUM = QSize(540, 390)
+_SCREEN_INSET = QSize(48, 88)
+_RAIL_WIDTH = 184
+_RAIL_BREAKPOINT = 800
+_NAV_HEIGHT = 40
+_NAV_GAP = 5
+
+
+class SettingsPage(Enum):
+    """菜单直达目标，与可见的分类顺序和翻译解耦。"""
+
+    APPEARANCE = auto()
+    ABOUT = auto()
+
+
+_ICONS = {
+    SettingsPage.APPEARANCE: "layout-left",
+    SettingsPage.ABOUT: "info-circle",
+}
+
+
+class SettingsDialog(QDialog):
+    """主窗口持有的单个设置窗口，窄屏使用顶部分类选择器。"""
+
+    theme_selected = Signal(str)
+    density_selected = Signal(str)
+    fonts_requested = Signal()
+    update_requested = Signal()
+    components_requested = Signal()
+
+    def __init__(self, parent: QWidget, density: str):
+        super().__init__(parent)
+        self.setObjectName("settings")
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        self.setMinimumSize(_MINIMUM)
+        available = parent.screen().availableGeometry().size() - _SCREEN_INSET
+        self.resize(_INITIAL.boundedTo(available))
+        self._density = density
+        self._pages = {}
+        self._categories = tuple(_ICONS)
+        self._build_layout()
+        self._translate()
+        self._refresh_theme()
+        get_language_manager().language_changed.connect(self._translate)
+        ThemeManager.instance().theme_changed.connect(self._refresh_theme)
+        # 用量页会在首次切换时添加原生图表，提前匹配顶层 Surface。
+        prepare_rhi_surface(self)
+
+    def _build_layout(self) -> None:
+        """侧栏和紧凑导航共享分类顺序与同一个页面栈。"""
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.rail = QWidget(self)
+        self.rail.setObjectName("settingsRail")
+        nav = QVBoxLayout(self.rail)
+        nav.setContentsMargins(PAGE_SPACING, ICON_SIZE, PAGE_SPACING, PAGE_SPACING)
+        nav.setSpacing(_NAV_GAP)
+        self.buttons = QButtonGroup(self)
+        self.picker = ComboBox(size="lg", parent=self)
+        for index, category in enumerate(self._categories):
+            button = action_button(self.rail)
+            button.setObjectName("settingsCategory")
+            button.setMinimumHeight(_NAV_HEIGHT)
+            button.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+            button.setCheckable(True)
+            self.buttons.addButton(button, index)
+            nav.addWidget(button)
+            self.picker.addItem("", category)
+        nav.addStretch()
+        self.buttons.idClicked.connect(self._choose_category)
+        self.picker.activated.connect(self._choose_category)
+        outer.addWidget(self.rail)
+        column = QVBoxLayout()
+        column.setSpacing(0)
+        self._top = self._top_navigation()
+        column.addWidget(self._top)
+        self.stack = QStackedWidget(self)
+        self.stack.setObjectName("settingsPages")
+        column.addWidget(self.stack, 1)
+        outer.addLayout(column, 1)
+        self._sync_navigation()
+
+    def _top_navigation(self) -> QWidget:
+        """紧凑导航仅占一行，始终位于滚动区域之外。"""
+        top = QWidget(self)
+        layout = QHBoxLayout(top)
+        layout.setContentsMargins(PAGE_SPACING, PAGE_SPACING, PAGE_SPACING, 0)
+        layout.addWidget(self.picker)
+        return top
+
+    @Slot(int)
+    def _choose_category(self, index: int) -> None:
+        self.select_page(self._categories[index])
+
+    def select_page(self, category: SettingsPage) -> None:
+        """按分类懒加载页面，再次进入保留原来的筛选和滚动位置。"""
+        if category not in self._pages:
+            page = self._create_page(category)
+            self.stack.addWidget(page)
+            self._pages[category] = page
+        self.stack.setCurrentWidget(self._pages[category])
+        index = self._categories.index(category)
+        self.buttons.button(index).setChecked(True)
+        with QSignalBlocker(self.picker):
+            self.picker.setCurrentIndex(index)
+
+    def _create_page(self, category: SettingsPage) -> QWidget:
+        """按分类创建一次页面并将现有宿主动作连接到对应控件。"""
+        if category == SettingsPage.APPEARANCE:
+            page = AppearancePage(self.stack, self._density)
+            page.theme_selected.connect(self.theme_selected)
+            page.density_selected.connect(self.density_selected)
+            page.fonts_requested.connect(self.fonts_requested)
+            return page
+        if category == SettingsPage.ABOUT:
+            page = AboutPage(self.stack)
+            page.update_requested.connect(self.update_requested)
+            page.components_requested.connect(self.components_requested)
+            return page
+        raise ValueError(f"未知设置页面: {category!r}")
+
+    @Slot()
+    def _translate(self) -> None:
+        """更新活动页面与已创建的后台页面，不替换控件。"""
+        self.setWindowTitle(tr("settings", "title"))
+        self.picker.setAccessibleName(self.windowTitle())
+        titles = {
+            SettingsPage.APPEARANCE: tr("settings", "appearance"),
+            SettingsPage.ABOUT: tr("dialog_about", "window.title"),
+        }
+        for index, category in enumerate(self._categories):
+            self.buttons.button(index).setText(titles[category])
+            self.picker.setItemText(index, titles[category])
+        for page in self._pages.values():
+            page.retranslate_ui()
+        self._sync_navigation()
+
+    @Slot()
+    def _refresh_theme(self) -> None:
+        """切换外观后同步窗口和分类图标。"""
+        self.setStyleSheet(settings_style())
+        for index, name in enumerate(_ICONS.values()):
+            icon = QIcon(get_pixmap(name, ICON_SIZE, T("color.text.primary")))
+            active = get_pixmap(name, ICON_SIZE, T("color.primary"))
+            icon.addPixmap(active, QIcon.Mode.Normal, QIcon.State.On)
+            self.buttons.button(index).setIcon(icon)
+            self.picker.setItemIcon(index, icon)
+        self._sync_navigation()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """根据窗口宽度切换导航形式。"""
+        super().resizeEvent(event)
+        self._sync_navigation()
+
+    def _sync_navigation(self) -> None:
+        """长翻译可适当加宽侧栏，正文不足时提前切至紧凑导航。"""
+        preferred = max(button.sizeHint().width() for button in self.buttons.buttons())
+        width = max(_RAIL_WIDTH, preferred + PAGE_SPACING * 2)
+        compact = self.width() < _RAIL_BREAKPOINT + width - _RAIL_WIDTH
+        self.rail.setFixedWidth(width)
+        self.rail.setVisible(not compact)
+        self._top.setVisible(compact)

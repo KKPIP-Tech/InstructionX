@@ -757,4 +757,24 @@ Correlation ID: {correlation_id}]]></text>
       <text key="confirm.risk">Continuing the installation does not guarantee compatibility. Install anyway?</text>
       <text key="confirm.install_anyway">Install anyway</text>
   </group>
+  <group name="settings">
+    <text key="title">Settings</text>
+    <text key="menu">Settings…</text>
+    <text key="appearance">Appearance</text>
+    <text key="appearance.note">Changes apply immediately. Individual plugin languages stay the same.</text>
+    <text key="theme">Theme</text>
+    <text key="theme.current">Currently {current}</text>
+    <text key="density">Skills panel</text>
+    <text key="language">Display language</text>
+    <text key="fonts">Fonts</text>
+    <text key="fonts.note">MiSans · Built-in, read-only</text>
+    <text key="fonts.manage">Manage fonts</text>
+    <text key="updates">Framework updates</text>
+    <text key="updates.note">Connect to GitHub only when you check for updates.</text>
+    <text key="license">Framework license</text>
+    <text key="view">View</text>
+    <text key="third_party">Third-party components and MiSans</text>
+    <text key="license.error">Cannot read LICENSE. Check that the framework files are complete.</text>
+    <text key="unsaved">Changes applied but could not be saved. Check write access to the data folder and try again.</text>
+  </group>
 </texts>

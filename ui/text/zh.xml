@@ -757,4 +757,24 @@
       <text key="confirm.risk">继续安装不能得到兼容保证。仍要安装吗？</text>
       <text key="confirm.install_anyway">仍然安装</text>
   </group>
+  <group name="settings">
+    <text key="title">设置</text>
+    <text key="menu">设置…</text>
+    <text key="appearance">界面设置</text>
+    <text key="appearance.note">更改立即生效。插件单独设置的语言保持不变。</text>
+    <text key="theme">主题</text>
+    <text key="theme.current">当前为{current}</text>
+    <text key="density">技能面板</text>
+    <text key="language">界面语言</text>
+    <text key="fonts">字体管理</text>
+    <text key="fonts.note">MiSans · 内置只读</text>
+    <text key="fonts.manage">管理字体</text>
+    <text key="updates">框架更新</text>
+    <text key="updates.note">仅在手动检查时连接 GitHub。</text>
+    <text key="license">框架许可证</text>
+    <text key="view">查看</text>
+    <text key="third_party">第三方组件与 MiSans 字体</text>
+    <text key="license.error">无法读取 LICENSE 文件，请检查框架文件是否完整。</text>
+    <text key="unsaved">更改已应用，但未能保存。请检查数据目录的写入权限后重试。</text>
+  </group>
 </texts>

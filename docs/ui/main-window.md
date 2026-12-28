@@ -97,6 +97,10 @@ def _create_menus(self) -> None:
     self._action_github_install.triggered.connect(self._open_github_plugin_install_dialog)
     self._menu_edit.addAction(self._action_github_install)
     self._display_actions.add_to_menu(self._menu_edit)
+    self._menu_edit.addSeparator()
+    self._action_settings = QAction(self)
+    self._action_settings.triggered.connect(self._open_settings)
+    self._menu_edit.addAction(self._action_settings)
 
     # AI 菜单 - 由 _create_ai_menu 创建
     self._create_ai_menu(menu_bar)
@@ -413,34 +417,30 @@ cursor_map = {
 
 ### 5.3 对话框
 
+#### 设置窗口
+
+「编辑 → 设置…」打开 `ui/settings/SettingsDialog`，默认进入界面设置。每个主窗口只持有一个活动实例，分类首次访问时才创建页面，返回时保留页面状态。窗口较窄时分类从侧栏移到顶部选择器。关闭后释放设置窗口及其页面，已挂载插件和工作区不变。
+
+界面设置通过 `_set_theme()` 和 `_set_skills_panel_mode()` 立即应用并保存主题与技能面板密度。「跟随系统」写入 `auto`，实际明暗随系统变化。语言列表来自 `LanguageManager`，切换框架语言不改变插件的独立语言偏好。管理字体沿用原有窗口，内置 MiSans 只读。
+
 #### 检查更新对话框
 
-通过 **帮助 > 检查更新...** 手动打开，完整列出 GitHub Release（含 Pre-release），按发布时间倒序排列并标记当前版本。只有用户选择更高版本并点击「更新到所选版本」后，才启动原生 Setup；主窗口收到 `update_started` 后通过 `QTimer.singleShot(0, ...)` 延迟静默退出，不自动重启。详见 [对话框组件](dialogs.md)。
+从 **帮助 > 检查更新...** 或 **设置 > 关于 > 检查更新** 手动打开，完整列出 GitHub Release（含 Pre-release），按发布时间倒序排列并标记当前版本。只有用户选择更高版本并点击「更新到所选版本」后，才启动原生 Setup。主窗口收到 `update_started` 后通过 `QTimer.singleShot(0, ...)` 延迟静默退出，不自动重启。详见 [对话框组件](dialogs.md)。
 
-#### 关于对话框
+#### 关于页
 
-通过 **帮助 > 关于** 打开，显示应用 Logo、名称（InstructionX - CE）、版本号（Alpha 1.1.4）、版权声明和专有软件声明。
-
-```python
-# 文件顶部导入：from ui.dialog.about_dialog import AboutDialog
-
-def _open_about_dialog(self):
-    """打开关于对话框"""
-    dialog = AboutDialog(self)
-    dialog.exec()
-    dialog.deleteLater()
-```
+**帮助 > 关于** 直达设置的关于页，显示应用标识、名称、`core/version.py` 提供的版本、版权、MiSans 署名和许可摘要。点击「框架许可证」可在本地阅读根目录 `LICENSE`。
 
 #### 组件许可对话框
 
-通过 **帮助 > 组件许可** 打开，展示UIKit、MiSans 等内置资源和第三方依赖的许可证详情。
+通过 **帮助 > 组件许可** 或设置的关于页打开，展示 UIKit、MiSans 等内置资源和第三方依赖的许可证详情。
 
 ```python
 # 文件顶部导入：from ui.dialog.license_dialog import LicenseDialog
 
 def _open_license_dialog(self):
     """打开组件许可对话框"""
-    dialog = LicenseDialog(self)
+    dialog = LicenseDialog(self._settings_dialog or self)
     dialog.exec()
     dialog.deleteLater()
 ```
@@ -454,7 +454,7 @@ def _open_license_dialog(self):
 
 def _open_font_manager_dialog(self):
     """打开字体管理对话框（安装/卸载/预览）"""
-    dialog = FontManagerDialog(self)
+    dialog = FontManagerDialog(self._settings_dialog or self)
     dialog.exec()
     dialog.deleteLater()
 ```

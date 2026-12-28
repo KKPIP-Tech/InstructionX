@@ -10,7 +10,7 @@
 
 - 插件热加载 / 热卸载，GitHub 插件一键安装
 - 原生 Setup（Rust + Ratatui，Windows/macOS/Linux）：四语言偏好、系统总览、安装/修复/升级、环境与插件管理、无窗口快捷方式；后台操作、Activity 步骤/结果反馈与 `logs/tui_setup.log` 持久日志
-- 手动检查框架更新（帮助菜单触发，完整 GitHub Release 时间线含 Pre-release、当前版本定位、用户确认后按 Tag 升级；不自动检查）
+- 手动检查框架更新（帮助菜单或设置的关于页触发，完整 GitHub Release 时间线含 Pre-release、当前版本定位、用户确认后按 Tag 升级；不自动检查）
 - 多厂商 LLM 集成（MiniMax、SiliconFlow、智谱 GLM、Ollama、OpenAI 兼容接口等），多会话管理、工具调用自动化（ToolCallExecutor）、多模态、用量统计
 - MCP 协议双向支持（内置 MCP Server 暴露插件 API；MCP Client 连接外部 MCP Server）
 - SQLite WAL 数据持久化层（DataProvider）、后台任务系统（BackgroundTaskManager）
@@ -379,6 +379,7 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
+  settings/                 # 编辑 → 设置，分类按需创建，界面偏好与原菜单共用，关于页按需检查更新和查看许可
   window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
