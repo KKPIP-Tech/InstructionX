@@ -274,7 +274,7 @@ graph TB
 
 **启动集成**: `main.py` 在 `apply_uikit_theme()` 之后、主窗口构造之前调用 `get_language_manager()` 完成初始化（依赖 `QObject`，需 `QCoreApplication` 已创建）；插件加载期由 `PluginManager` 自动调用 `register_plugin_texts(plugin_id, plugin_dir)`。
 
-**UI 入口**: 主窗口「编辑 → 语言」打开 `LanguageDialog`（`ui/dialog/language_dialog.py`）；插件管理对话框详情面板「语言…」按钮打开 `PluginLanguageDialog`（无语言包时置灰）。
+在「编辑 → 设置 → 界面设置」选择界面语言。插件管理对话框详情面板的「语言…」按钮打开 `PluginLanguageDialog`（无语言包时置灰）。
 
 **详细文档**: [多语言（i18n）子系统概述](../core/i18n/overview.md)
 
@@ -327,7 +327,7 @@ from core.interfaces import (
 **文件位置**: `core/framework_update/`、`ui/dialog/update_dialog.py`
 
 **职责**:
-- 仅在用户点击「帮助 → 检查更新...」或「编辑 → 设置 → 关于 → 检查更新」时读取官方 GitHub Release，没有启动或定时自动检查。
+- 仅在用户点击「编辑 → 设置 → 关于 → 检查更新」时读取官方 GitHub Release，没有启动或定时自动检查。
 - 完整分页读取已发布 Release（含 Pre-release、排除 Draft），按发布时间倒序生成时间线并定位当前版本。
 - 通过 `BackgroundTaskManager` 执行一次性检查，结果经 `run_in_ui_thread` 返回 UI；弹窗关闭后忽略迟到结果。
 - 用户明确选择更高版本后，由 `FrameworkUpdateLauncher` 校验目标与本地修改，启动外部安装向导下载指定 Tag；更新过程不自动重启应用。
@@ -550,7 +550,7 @@ InstructionX/
 │       ├── license_dialog.py    # 开源许可对话框
 │       ├── close_confirm_dialog.py  # 关闭确认对话框（退出/最小化到托盘/取消）
 │       ├── font_manager_dialog.py   # 字体管理对话框（安装/卸载/预览/系统字体回退）
-│       ├── language_dialog.py       # 界面语言选择对话框（编辑菜单「语言」打开）
+│       ├── language_dialog.py       # 可独立调用的界面语言选择对话框
 │       ├── plugin_language_dialog.py # 插件语言选择对话框（每插件语言覆盖）
 │       ├── llm_settings/        # 兼容独立调用的两栏自动保存对话框，新设置页复用模型编辑与健康检查窗口
 │       ├── plugin_management_dialog.py  # 插件管理对话框（安装/升级/降级/卸载 + 分组与排序）

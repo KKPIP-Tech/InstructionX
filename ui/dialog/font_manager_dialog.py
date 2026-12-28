@@ -59,7 +59,7 @@ class FontManagerDialog(QDialog):
 
     职责：用户字体安装/卸载，内置和系统字体只读预览与回退提示。
 
-    典型用法：由主窗口「编辑 → 字体管理...」菜单创建并 exec() 显示。
+    在「编辑 → 设置 → 界面设置」点击「管理字体」时创建并调用 exec()。
     """
 
     def __init__(self, parent=None, font_manager: FontManager = None):

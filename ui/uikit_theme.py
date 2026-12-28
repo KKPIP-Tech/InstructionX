@@ -61,7 +61,7 @@ def apply_uikit_theme(app: QApplication, theme: str = AUTO_THEME) -> None:
 
 
 def requested_theme_mode() -> str:
-    """给菜单和偏好存储返回用户请求的模式，系统跟随始终表示为 auto。"""
+    """为设置页和偏好存储返回用户选择的模式，跟随系统时始终表示为 auto。"""
     requested = ThemeManager.instance().mode
     return AUTO_THEME if requested == _SYSTEM_MODE else requested
 

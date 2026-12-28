@@ -24,10 +24,8 @@ from PySide6.QtCore import Qt, QRectF, QEvent, QTimer
 # 自定义工具
 from ui.skills_panel.panel import (
     SkillsPanel,
-    SKILLS_PANEL_COMPACT,
     SKILLS_PANEL_DEFAULT_MODE,
     SKILLS_PANEL_MODES,
-    SKILLS_PANEL_RELAXED,
 )
 from ui.dialog.plugin_management_dialog import PluginManagementDialog
 from ui.settings import SettingsDialog, SettingsPage
@@ -35,7 +33,6 @@ from ui.dialog.license_dialog import LicenseDialog
 from ui.dialog.font_manager_dialog import FontManagerDialog
 from ui.dialog.github_plugin_install_dialog import GitHubPluginInstallDialog
 from ui.dialog.github_key_manager_dialog import GitHubKeyManagerDialog
-from ui.dialog.language_dialog import LanguageDialog
 from ui.work_area.load_error import PluginLoadError
 from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
@@ -162,6 +159,8 @@ def _draw_shadow_tiles(painter: QPainter, pixmap: QPixmap,
 THEME_SETTING_KEY = "theme"
 SKILLS_PANEL_MODE_SETTING_KEY = "skills_panel_mode"
 _WINDOW_RESIZE_MARGIN = 8
+_PLUGIN_MANAGEMENT_SHORTCUT = "Ctrl+P"
+_PROVIDER_SETTINGS_SHORTCUT = "Ctrl+L"
 
 # 托盘图标路径（基于本文件位置推导，与 main.py 中窗口图标同一推导方式，
 # 避免相对 CWD 失效）
@@ -210,13 +209,10 @@ class InstructionXMainWindow(QMainWindow):
         self.setMinimumSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         self.resize(WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT)
 
-        # 菜单记录用户偏好，系统亮暗变化不应把 auto 改为固定模式。
+        # 记录用户偏好，系统亮暗变化不应把 auto 改为固定模式。
         self._current_theme = requested_theme_mode()
 
-        # 主题映射：浅色 → 深色 → 跟随系统
-        self._theme_map = {'light': 'dark', 'dark': 'auto', 'auto': 'light'}
-
-        # SkillsPanel 尚未创建，先加载模式供菜单和布局使用
+        # 在创建技能面板前加载显示密度。
         self._load_interface_preferences()
         self._startup_preferences = StartupPreferences(DataProvider)
 
@@ -427,92 +423,58 @@ class InstructionXMainWindow(QMainWindow):
         return super().menuBar()
 
     def _create_menus(self) -> None:
-        """创建并挂载编辑、AI、帮助菜单。"""
+        """标题栏只挂载编辑菜单，已整合的偏好从设置窗口进入。"""
         menu_bar = self.menuBar()
         menu_bar.setNativeMenuBar(False)
         self._title_bar.set_menu_bar(menu_bar)
         self._create_edit_menu(menu_bar)
-        self._create_ai_menu(menu_bar)
-        self._create_help_menu(menu_bar)
+        self._register_provider_shortcut()
         self._retranslate_ui()
 
-    def _create_edit_menu(self, menu_bar) -> None:
-        """创建编辑菜单；模式动作固定在主题与语言之间。"""
+    def _create_edit_menu(self, menu_bar: QMenuBar) -> None:
+        """按插件管理、当前窗口显示和设置入口分组。"""
         self._menu_edit = menu_bar.addMenu("")
         self._action_plugin_manage = QAction(self)
-        self._action_plugin_manage.setShortcut("Ctrl+P")
+        self._action_plugin_manage.setShortcut(_PLUGIN_MANAGEMENT_SHORTCUT)
         self._action_plugin_manage.triggered.connect(self._open_plugin_management_dialog)
+        # 与菜单共用同一动作，保证全屏隐藏标题栏后快捷键仍然有效。
+        self.addAction(self._action_plugin_manage)
         self._menu_edit.addAction(self._action_plugin_manage)
-        self._action_font_manage = QAction(self)
-        self._action_font_manage.triggered.connect(self._open_font_manager_dialog)
-        self._menu_edit.addAction(self._action_font_manage)
-        self._menu_theme_action = QAction(self)
-        self._menu_theme_action.triggered.connect(self._cycle_theme)
-        self._menu_edit.addAction(self._menu_theme_action)
-        self._action_skills_mode = QAction(self)
-        self._action_skills_mode.triggered.connect(self._toggle_skills_panel_mode)
-        self._menu_edit.addAction(self._action_skills_mode)
-        self._action_language = QAction(self)
-        self._action_language.triggered.connect(self._open_language_dialog)
-        self._menu_edit.addAction(self._action_language)
-        self._add_github_actions()
+        self._action_github_keys = QAction(self)
+        self._action_github_keys.triggered.connect(self._open_github_key_manager)
+        self._menu_edit.addAction(self._action_github_keys)
+        self._action_github_install = QAction(self)
+        self._action_github_install.triggered.connect(self._open_github_plugin_install_dialog)
+        self._menu_edit.addAction(self._action_github_install)
+
         self._display_actions.add_to_menu(self._menu_edit)
         self._menu_edit.addSeparator()
         self._action_settings = QAction(self)
         self._action_settings.triggered.connect(self._open_settings)
         self._menu_edit.addAction(self._action_settings)
 
-    def _add_github_actions(self) -> None:
-        """添加编辑菜单中的 GitHub Key 与安装动作。"""
-        self._action_github_keys = QAction(self)
-        self._action_github_keys.triggered.connect(self._open_github_key_manager)
-        self._menu_edit.addAction(self._action_github_keys)
-        self._menu_edit.addSeparator()
-        self._action_github_install = QAction(self)
-        self._action_github_install.triggered.connect(self._open_github_plugin_install_dialog)
-        self._menu_edit.addAction(self._action_github_install)
-
-    def _create_help_menu(self, menu_bar) -> None:
-        """创建帮助菜单及其全部动作。"""
-        self._menu_help = menu_bar.addMenu("")
-        self._action_check_update = QAction(self)
-        self._action_check_update.triggered.connect(self._open_update_dialog)
-        self._menu_help.addAction(self._action_check_update)
-        self._action_about = QAction(self)
-        self._action_about.triggered.connect(self._open_about_dialog)
-        self._menu_help.addAction(self._action_about)
-        self._action_license = QAction(self)
-        self._action_license.triggered.connect(self._open_license_dialog)
-        self._menu_help.addAction(self._action_license)
+    def _register_provider_shortcut(self) -> None:
+        """将原有提供商快捷键绑定到主窗口，标题栏隐藏时也能响应。"""
+        self._action_llm_settings = QAction(self)
+        self._action_llm_settings.setShortcut(_PROVIDER_SETTINGS_SHORTCUT)
+        self._action_llm_settings.setAutoRepeat(False)
+        self._action_llm_settings.triggered.connect(self._open_llm_settings_dialog)
+        self.addAction(self._action_llm_settings)
 
     def _retranslate_ui(self) -> None:
-        """集中重设主窗口全部用户可见文案（初始化末尾与语言切换时调用）"""
+        """初始化与切换语言时只更新动作文案，保留快捷键和勾选状态。"""
         self._menu_edit.setTitle(tr("main_window", "menu.edit"))
         self._action_settings.setText(tr("settings", "menu"))
         self._action_plugin_manage.setText(
             tr("main_window", "menu.edit.plugin_management"))
-        self._action_font_manage.setText(
-            tr("main_window", "menu.edit.font_management"))
-        self._menu_theme_action.setToolTip(
-            tr("main_window", "menu.edit.toggle_theme.tooltip"))
-        self._action_language.setText(tr("main_window", "menu.edit.language"))
         self._action_github_keys.setText(
             tr("main_window", "menu.edit.github_keys"))
         self._action_github_install.setText(
             tr("main_window", "menu.edit.install_from_github"))
         self._action_github_install.setStatusTip(
             tr("main_window", "menu.edit.install_from_github.status_tip"))
-        self._ai_menu.setTitle(tr("main_window", "menu.ai"))
-        self._action_llm_settings.setText(tr("main_window", "menu.ai.llm_settings"))
-        self._action_usage.setText(tr("main_window", "menu.ai.usage"))
-        self._menu_help.setTitle(tr("main_window", "menu.help"))
-        self._action_check_update.setText(tr("main_window", "menu.help.check_updates"))
-        self._action_about.setText(tr("main_window", "menu.help.about"))
-        self._action_license.setText(tr("main_window", "menu.help.licenses"))
-        self._update_theme_action_text()
-        self._update_skills_mode_action()
+        self._action_llm_settings.setText(tr("settings", "providers"))
         self._display_actions.retranslate_ui()
-
 
     def _create_main_layout(self) -> None:
         """
@@ -625,11 +587,6 @@ class InstructionXMainWindow(QMainWindow):
         dialog.exec()
         dialog.deleteLater()
 
-    def _open_language_dialog(self):
-        """打开界面语言选择对话框（确定后实时切换语言）"""
-        dialog = LanguageDialog(self)
-        dialog.exec()
-
     def _open_github_key_manager(self):
         """打开 GitHub Key 管理器。"""
         dialog = GitHubKeyManagerDialog(
@@ -646,7 +603,7 @@ class InstructionXMainWindow(QMainWindow):
         self.skills_panel.load_skills_from_manager()
 
     def _open_update_dialog(self):
-        """仅在帮助菜单或关于页手动请求后创建检查任务。"""
+        """仅在设置的关于页手动请求后创建检查任务。"""
         dialog = UpdateDialog(self._settings_dialog or self)
         dialog.update_started.connect(self._on_update_started)
         dialog.exec()
@@ -656,10 +613,6 @@ class InstructionXMainWindow(QMainWindow):
         """外部向导启动后延迟静默退出，让更新弹窗先完成关闭。"""
         self._force_quit = True
         QTimer.singleShot(0, self._quit_application)
-
-    def _open_about_dialog(self):
-        """帮助菜单直达关于页。"""
-        self._show_settings(SettingsPage.ABOUT)
 
     def _open_license_dialog(self):
         """打开组件许可对话框"""
@@ -773,15 +726,6 @@ class InstructionXMainWindow(QMainWindow):
         if self._settings_dialog is not None:
             Dialog.info(self._settings_dialog, tr("common", "warning"), tr("settings", "unsaved"))
 
-    def _toggle_skills_panel_mode(self, checked: bool) -> None:
-        """根据菜单触发在当前模式之间切换，不使用勾选状态。"""
-        mode = (
-            SKILLS_PANEL_RELAXED
-            if self._skills_panel_mode == SKILLS_PANEL_COMPACT
-            else SKILLS_PANEL_COMPACT
-        )
-        self._set_skills_panel_mode(mode)
-
     def _set_skills_panel_mode(self, mode: str) -> None:
         """应用并保存 Skills Area 模式。"""
         if mode not in SKILLS_PANEL_MODES:
@@ -790,78 +734,24 @@ class InstructionXMainWindow(QMainWindow):
         panel = getattr(self, "skills_panel", None)
         if panel is not None:
             panel.set_display_mode(mode)
-        self._update_skills_mode_action()
         if not self._save_skills_panel_mode():
             self._report_unsaved_appearance()
-
-    def _update_skills_mode_action(self) -> None:
-        """同步编辑菜单动作的模式文案和提示。"""
-        action = getattr(self, "_action_skills_mode", None)
-        if action is None:
-            return
-        mode_label = tr("skills_panel", f"mode.{self._skills_panel_mode}")
-        action.setText(
-            tr("main_window", "menu.edit.skills_mode.current", mode=mode_label)
-        )
-        tooltip = tr("main_window", "menu.edit.skills_mode.tooltip")
-        action.setToolTip(tooltip)
-        action.setStatusTip(tooltip)
-
-    def _update_theme_action_text(self):
-        """更新主题菜单项文字，显示当前主题"""
-        if not hasattr(self, "_menu_theme_action"):
-            return
-        theme_label_keys = {
-            'light': 'theme.light', 'dark': 'theme.dark', 'auto': 'theme.auto',
-        }
-        label = tr("main_window",
-                   theme_label_keys.get(self._current_theme, 'theme.auto'))
-        self._menu_theme_action.setText(
-            tr("main_window", "menu.edit.toggle_theme.current", label=label))
 
     def _on_theme_changed(self, _effective: str) -> None:
         """跟随系统和插件发起的换肤，不把临时模式写入用户配置。"""
         self._current_theme = requested_theme_mode()
         self._update_container_style()
-        self._update_theme_action_text()
-
-    def _cycle_theme(self):
-        """循环切换主题：浅色 → 深色 → 跟随系统"""
-        self._set_theme(self._theme_map.get(self._current_theme, 'auto'))
 
     def _set_theme(self, mode: str) -> None:
-        """从菜单或设置界面应用并保存主题偏好（含跟随系统）。"""
+        """应用并保存设置页选择的主题偏好（含跟随系统）。"""
         self._current_theme = mode
         apply_uikit_theme(QApplication.instance(), mode)
         if not self._save_theme(mode):
             self._report_unsaved_appearance()
 
     def _open_llm_settings_dialog(self) -> None:
-        """AI 菜单和 Ctrl+L 共用设置窗口，只有显式保存后才刷新运行时。"""
+        """Ctrl+L 直达统一设置窗口的提供商页面。"""
         self._show_settings(SettingsPage.PROVIDERS)
-
-    def _open_usage_panel(self):
-        """AI 菜单直达设置中的用量查询。"""
-        self._show_settings(SettingsPage.USAGE)
-
-    # ===============================================================
-    # AI 菜单
-    # ===============================================================
-
-    def _create_ai_menu(self, menu_bar):
-        """创建 AI 菜单（文案统一由 _retranslate_ui 设置）"""
-        self._ai_menu = menu_bar.addMenu("")
-
-        # LLM 设置
-        self._action_llm_settings = QAction(self)
-        self._action_llm_settings.setShortcut("Ctrl+L")
-        self._action_llm_settings.triggered.connect(self._open_llm_settings_dialog)
-        self._ai_menu.addAction(self._action_llm_settings)
-
-        # 用量查询
-        self._action_usage = QAction(self)
-        self._action_usage.triggered.connect(self._open_usage_panel)
-        self._ai_menu.addAction(self._action_usage)
 
     def _update_container_style(self):
         """更新容器样式（圆角/最大化状态），适配当前主题"""

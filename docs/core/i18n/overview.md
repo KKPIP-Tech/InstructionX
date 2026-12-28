@@ -49,7 +49,7 @@ core/i18n/
 └── language_manager.py  # LanguageManager 单例（QObject）+ get_language_manager() + tr()
 ```
 
-框架语言文件位于 `ui/text/`（`zh.xml` 为默认语言文件，必须完整；另有 `en.xml` 英文、`ru.xml` 俄语与 `fr.xml` 法语）；插件语言文件位于各插件的 `text/` 目录。语言列表由该目录下的 `*.xml` 文件名自动发现（新增一个语言文件即多一个「语言」菜单选项），显示名取该文件 `common` 分组的 `language.self_name`。
+框架语言文件位于 `ui/text/`（`zh.xml` 为默认语言文件，必须完整；另有 `en.xml` 英文、`ru.xml` 俄语与 `fr.xml` 法语）；插件语言文件位于各插件的 `text/` 目录。语言列表由该目录下的 `*.xml` 文件名自动发现（新增一个语言文件即多一个界面语言选项），显示名取该文件 `common` 分组的 `language.self_name`。
 
 ### 2.1 新增一种语言
 
@@ -394,9 +394,11 @@ class MyPlugin(IPlugin):
 
 ## 8. UI 入口
 
-### 8.1 LanguageDialog 界面语言对话框
+### 8.1 界面语言
 
-`ui/dialog/language_dialog.py`，主窗口「编辑 → 语言」打开（菜单项位于「切换主题」之后）。列出框架全部可用语言（`LanguageManager.available_languages()`），每行显示「语言自称 (语言代码)」，当前语言默认选中；确定后经 `set_language()` **实时切换**（触发 `language_changed`，各界面重取词），无需重启；取消不改动当前语言。
+在「编辑 → 设置 → 界面设置」的界面语言列表中选择语言。`AppearancePage` 从 `LanguageManager.available_languages()` 获取选项。选择后立即调用 `set_language()`，各界面通过 `language_changed` 刷新文案。切换失败时恢复当前选项。
+
+`ui/dialog/language_dialog.py` 中的 `LanguageDialog` 仍可单独调用。此对话框在用户确认后切换语言，取消时保留原选择。
 
 ### 8.2 PluginLanguageDialog 插件语言对话框
 

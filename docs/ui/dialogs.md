@@ -10,7 +10,7 @@
 
 ### 1.1 概述
 
-`AboutDialog` 保留独立调用方式。主窗口的「帮助 → 关于」现在进入[设置窗口](main-window.md)的关于页，展示相同的项目与版本信息，可以打开本地框架许可证、组件许可和手动检查更新。
+`AboutDialog` 保留独立调用方式。在「编辑 → 设置 → 关于」打开[关于页](settings.md#关于)，展示相同的项目与版本信息，可以打开本地框架许可证、组件许可和手动检查更新。
 
 ### 1.2 属性
 
@@ -43,7 +43,7 @@ dialog.exec()
 
 ## 2. Provider 设置与独立 LLMSettingsDialog
 
-主窗口通过「编辑 → 设置…」或「AI → LLM 设置...」进入 `ui/settings/providers/`。Ctrl+L 直达同一页。编辑、获取模型和同步结果先进入一个实例的草稿，点击保存后提交。模型参数与健康检查复用下方包内的子窗口。具体操作见[设置使用说明](settings.md)。
+在「编辑 → 设置 → Provider 设置」或通过 `Ctrl+L` 进入 `ui/settings/providers/`。编辑、获取模型和同步结果先进入一个实例的草稿，点击保存后提交。模型参数与健康检查复用下方包内的子窗口。具体操作见[设置使用说明](settings.md)。
 
 以下各节说明 `ui/dialog/llm_settings/` 为独立调用保留的两栏对话框。
 
@@ -463,7 +463,7 @@ dialog = FontManagerDialog(parent_window)
 dialog.exec()
 ```
 
-「编辑 → 字体管理...」和「编辑 → 设置 → 界面设置 → 管理字体」共用 `InstructionXMainWindow._open_font_manager_dialog()`。
+「编辑 → 设置 → 界面设置 → 管理字体」调用 `InstructionXMainWindow._open_font_manager_dialog()`。
 
 ---
 
@@ -524,7 +524,7 @@ choice = dialog.selected_choice()
 |------|------|
 | 窗口类型 | QDialog，WindowModal（父窗口为主窗口） |
 | 最小宽度 | 360 |
-| 打开方式 | 菜单 **编辑 > 语言**（位于「切换主题」之后） |
+| 打开方式 | 可独立调用。主窗口在「编辑 → 设置 → 界面设置」中通过下拉框直接切换语言 |
 | 样式 | 按钮 `variant` 由 UIKit 全局 QSS 驱动，随全局主题自动切换 |
 
 ### 9.3 行为语义
@@ -669,7 +669,7 @@ dialog.start_inspect("/path/to/package.zip")
 
 ### 12.1 概述
 
-用户从「帮助 → 检查更新...」或「编辑 → 设置 → 关于 → 检查更新」手动打开 `UpdateDialog`。构造弹窗时通过 `BackgroundTaskManager` 注册一次性 GitHub Release 检查。框架启动、打开设置或进入关于页均不会自动检查。
+用户从「编辑 → 设置 → 关于 → 检查更新」手动打开 `UpdateDialog`。构造弹窗时通过 `BackgroundTaskManager` 注册一次性 GitHub Release 检查。框架启动、打开设置或进入关于页均不会自动检查。
 
 ### 12.2 Release 时间线
 
