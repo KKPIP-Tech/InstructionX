@@ -301,7 +301,8 @@ graph TB
 | `ILLMService` | `i_llm_service.py` | LLM 插件服务接口 | `core/llm/plugin_service.py`（`LLMPluginService` 显式继承） |
 | `ILogger` | `i_logger.py`（`core/interfaces/` 重导出） | 日志接口 | `utils/logging_tools.py`（LoggerManager） |
 | `ILocalizationFacade` | `i_localization.py` | 插件文案取词门面接口（绑定插件 UUID） | `core/i18n/facade.py` 的 `PluginI18nFacade` |
-| `PluginServices` | `plugin_services.py` | 服务封装（依赖注入容器，9 字段，含 observability） | — |
+| `IPluginCommands` | `i_commands.py` | 可选的[插件桌面命令](../ui/shortcuts.md) | `core/commands/registry.py` |
+| `PluginServices` | `plugin_services.py` | 服务封装（10 字段，含 `observability` 和可选的 `commands`） | — |
 
 **导入指南**:
 ```python
@@ -423,7 +424,7 @@ InstructionX/
 │   │   ├── i_localization.py     # ILocalizationFacade 插件取词契约
 │   │   ├── health.py            # 核心服务健康状态与快照契约
 │   │   ├── i_logger.py           # ILogger 接口重导出（向后兼容）
-│   │   └── plugin_services.py    # PluginServices 服务封装（9 字段）
+│   │   └── plugin_services.py    # PluginServices 服务封装（10 字段）
 │   ├── plugin/               # 插件系统实现
 │   │   ├── manager.py       # PluginManager
 │   │   ├── plugin_interface.py  # IPlugin（向后兼容导入路径）

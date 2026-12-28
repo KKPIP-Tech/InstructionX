@@ -290,7 +290,7 @@ classDiagram
 
 ```mermaid
 graph LR
-    subgraph PluginServices [PluginServices 容器 9 字段]
+    subgraph PluginServices [PluginServices 容器 10 字段]
         LLM[llm_facade<br/>LLMPluginService]
         DP[data_provider<br/>DataProvider]
         TM[task_manager<br/>BackgroundTaskManager]
@@ -300,6 +300,7 @@ graph LR
         FTM[font_manager<br/>FontManager]
         LOC[localization<br/>PluginI18nFacade<br/>绑定插件 UUID]
         OBS[observability<br/>PluginObservability<br/>健康 / 指标 / 关联上下文]
+        CMD[commands<br/>IPluginCommands<br/>可选桌面命令]
     end
 
     PluginServices --> LLM
@@ -311,6 +312,7 @@ graph LR
     PluginServices --> FTM
     PluginServices --> LOC
     PluginServices --> OBS
+    PluginServices --> CMD
 ```
 
 | 服务字段 | 类型 | 说明 |
@@ -324,6 +326,7 @@ graph LR
 | `font_manager` | `FontManager` | 字体管理器（安装/卸载/系统回退解析，`core/font`，无降级保护、始终注入） |
 | `localization` | `ILocalizationFacade` | 多语言取词门面（绑定本插件 UUID，无降级保护、始终注入；实现为 `PluginI18nFacade`） |
 | `observability` | `PluginObservability` | 绑定插件身份的健康、指标与关联上下文门面，始终注入；见[可观测性文档](../observability/overview.md) |
+| `commands` | `IPluginCommands` | 可选的[保存和自定义命令](../../ui/shortcuts.md)，仅本插件、本次加载有效 |
 
 ---
 

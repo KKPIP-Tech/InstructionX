@@ -287,6 +287,8 @@ DataProvider 只有上述 balanced 模式。进程异常退出后的已提交事
 
 设置环境变量 `INSTRUCTIONX_DATAPROVIDER_BACKEND=json` 可强制 `DataProvider` 回退到旧 JSON 后端（临时文件 + 原子重命名），主要用于应急排查。
 
+JSON 后端的 `register_plugin()` 和 `set_plugin_data()` 在文件锁内构建新副本，原子替换文件成功后才发布缓存。写盘失败时保留原值，后续无关写入不会顺带提交失败的改动。[快捷键设置](../../ui/shortcuts.md)通过应用身份 `__app_config__` 的私有键 `shortcut_bindings` 保存整份覆盖，关闭变更广播。
+
 ### 7.4 从 JSON 自动迁移
 
 首次启动时，如果检测到旧的 `data/data.json` 且 `data/data.db` 尚未初始化，`SQLiteBackend` 会自动将 JSON 数据导入 `data/data.db`。迁移成功后，原 `data.json` 会被重命名为 `data.migrated-<timestamp>.bak`。只有主库/WAL/SHM 在启动前均不存在且事务尚未提交用户数据时，失败才允许清理本次不完整的新库；既有数据库或已提交用户数据的新库均保留，原始 JSON 在成功重命名前不会移除。

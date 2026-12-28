@@ -43,7 +43,7 @@ dialog.exec()
 
 ## 2. Provider 设置与独立 LLMSettingsDialog
 
-在「编辑 → 设置 → Provider 设置」或通过 `Ctrl+L` 进入 `ui/settings/providers/`。编辑、获取模型和同步结果先进入一个实例的草稿，点击保存后提交。模型参数与健康检查复用下方包内的子窗口。具体操作见[设置使用说明](settings.md)。
+在「编辑 → 设置 → Provider 设置」或通过默认快捷键 `Ctrl+L` 进入 `ui/settings/providers/`。编辑、获取模型和同步结果先进入一个实例的草稿，点击保存后提交。模型参数与健康检查复用下方包内的子窗口。具体操作见[设置使用说明](settings.md)。
 
 以下各节说明 `ui/dialog/llm_settings/` 为独立调用保留的两栏对话框。
 
@@ -144,7 +144,7 @@ dialog.deleteLater()
 
 ### 3.1 概述
 
-`PluginManagementDialog` 是插件的统一管理对话框，集成插件的安装、升级/降级、卸载与自定义分组/排序管理，通过 **编辑 > 插件管理...**（Ctrl+P）打开。
+`PluginManagementDialog` 是插件的统一管理对话框，集成插件的安装、升级/降级、卸载与自定义分组/排序管理，通过 **编辑 > 插件管理...**（默认 `Ctrl+P`）打开。
 
 ### 3.2 窗口属性
 

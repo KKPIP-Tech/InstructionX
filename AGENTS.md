@@ -80,6 +80,7 @@ python -m pytest test/ -q --tb=short -p no:cacheprovider
 - UI 测试不配置 offscreen 平台，CI 跑在 `windows-latest` 上使用真实 GUI。
 - 项目还有一类**独立验证脚本**（非 pytest，放在 `scripts/`，用 `.venv\Scripts\python.exe scripts\<name>.py` 直接运行）：
   - `smoke_*.py`：核心链路无网冒烟测试（LLM、task、utils、i18n、字体管理、插件管理：安装/升级/降级/卸载/分组、本地插件包自动识别与插件集一次安装、包外文件兜底备份）；`smoke_setup_wizard.py` 针对原生 Setup（随包二进制、薄启动器与项目外工作目录、独立操作项、Activity/CLI 进度与持久日志、原生 CLI、兼容参数与 dry-run 安全）；`smoke_framework_update.py` 针对框架 Release 时间线、当前版本定位与指定 Tag 更新命令；`smoke_uikit_sync.py` 校验 UIKit 来源、版本、Qt 运行库、文件摘要、图标、着色器与 MiSans 注册，`smoke_uikit_canvas.py` 以真实窗口和 Win32 客户区抓图验证 Canvas/RHI/raster 后端、趋势图 Tooltip 与最终帧
+  - `smoke_shortcuts.py` 在隔离的真实主窗口核对原有四键、当前页面保存、插件操作、连续键和错误续键。
   - `smoke_github_key_combo.py`：真实 GitHub 安装对话框弹层回归，验证选项 visualRect 不重叠、统一项高和显示后重排；
   - `smoke_github_keychain.py`：macOS Security.framework 与 GitHubKeyManager 真实保存链路（独立测试 service，覆盖 Unicode、纯十六进制 Token、原生类型桥接、读写替换删除、写后校验及 QApplication/QThread GUI 主线程编组；非 macOS 验证 DPAPI 工厂分支）；`smoke_github_private.py`：GitHub 多 Key、私有识别与重新绑定无网冒烟；`smoke_github_private_live.py` 读取本机测试 PAT/私有仓库环境变量，执行真实安装与 Release 下载，临时数据只写入 `temp/`
   - `check_i18n_completeness.py`：语言文件完整性校验（默认语言必须覆盖源码全部 `tr()` 调用，缺键 exit 1；其他语言缺键/孤立键 WARNING；支持 `--text-dir`/`--src-dir`/`--plugin-root`）
@@ -246,6 +247,7 @@ setup_text/                 # 旧版脚本向导的中英双语文案（保留�
 core/
   __init__.py               # PEP-562 惰性导出，避免 import core 时拉起 PySide6
   version.py                # VERSION 常量（版本单一来源）
+  commands/                 # 桌面命令注册、工作区请求、按键冲突、设置草稿、私有存储与 Linux 桌面占用读取
   display_preferences.py    # 启动全屏、技能面板可见性及默认插件 ID，缺省普通窗口、显示面板且不自动打开插件，F11/F12 不回写
   application_lifecycle.py  # 应用关闭协调器：外部调用/任务/MCP/插件/LLM/存储/UI 顺序与全局截止期报告
   external_watchdog.py      # 独立 watchdog：严格心跳校验、仅执行显式退出/重启配置、Windows 有界终止
@@ -257,6 +259,7 @@ core/
     proxy.py                # 无 UI、可 JSON 序列化 Service/API 的动态代理（返回 RpcResult）
   interfaces/               # 抽象接口层：IPlugin、IPluginInfo、IDataProvider、ITaskManager、
                             #   ILLMService（i_llm_service.py，LLM 插件服务契约）、PluginServices（依赖注入容器）、
+                            #   i_commands.py（可选 PluginServices.commands、保存与插件操作、异步回执）、
                             #   health.py（核心服务健康状态、错误码、快照与脱敏契约）
   plugin/                   # 插件系统核心
     manager.py              # PluginManager 单例：加载/注册插件、热重载（完整卸载旧实例）、
@@ -383,12 +386,14 @@ core/
                             #   __init__.py 按 PEP-562 惰性导出（避免拉起 PySide6）
 ui/                         # 界面层
   main_window.py / title_bar.py / usage_panel/
-                            # 主菜单只保留「编辑」，包含插件管理、GitHub Key 管理、
-                            # 从 GitHub 安装插件、全屏、显示技能面板、设置。Ctrl+P 和 Ctrl+L 在全屏时仍有效
+                            # 主菜单只保留「编辑」，包含保存当前工作、当前插件操作、插件管理、GitHub Key 管理、
+                            # 从 GitHub 安装插件、全屏、显示技能面板、设置。默认 Ctrl+P 和 Ctrl+L 支持改键
+  shortcuts/                # 主窗口动作、焦点、连续键、按挂载目标派发、全屏恢复入口，见 docs/ui/shortcuts.md
   dialog_geometry.py        # 设置及相关子窗口的初始客户区尺寸，按父窗口所在屏幕收缩
-  settings/                 # 编辑 → 设置，按需加载界面、Provider、AI 用量查询、启动、关于五页
+  settings/                 # 编辑 → 设置，按需加载界面、Provider、AI 用量查询、启动、快捷键、关于六页
+    shortcuts/              # 按键反查、范围筛选、录制、转移和应用。标准操作与 F11/F12 固定
     startup.py              # 启动偏好即时保存，按插件 ID 预览，下次启动通过技能面板打开一次，托盘恢复不重放
-    providers/              # Ctrl+L 直达，逐实例草稿显式保存，地址或密钥变化丢弃旧请求，详见 docs/ui/settings.md
+    providers/              # 默认按 Ctrl+L 直达，逐实例草稿显式保存，地址或密钥变化丢弃旧请求，详见 docs/ui/settings.md
   window_display.py         # 主窗口 F11 原生全屏与 F12 技能面板显隐，独立切换，不改宽松/紧凑偏好
   uikit_bootstrap.py        # UIKit 导入引导（main.py 首个业务 import：扩展 sys.path 使
                             #   InstructionX_UIKit 以顶层包导入，保证 ThemeManager 单例唯一）
@@ -444,7 +449,7 @@ ui/                         # 界面层
     language_dialog.py        # 可独立调用的界面语言对话框，主窗口通过界面设置中的下拉框切换语言
     plugin_language_dialog.py # 插件语言选择对话框（「跟随框架（默认）」+ 插件实际提供的语言，
                               #   经 set_plugin_language 持久化每插件语言覆盖）
-    llm_settings/           # 保留独立的 LLM 设置对话框及其自动保存行为，主窗口通过设置页及 Ctrl+L 进入 settings/providers/
+    llm_settings/           # 保留独立的 LLM 设置对话框及其自动保存行为，主窗口通过设置页及默认快捷键 Ctrl+L 进入 settings/providers/
                             #   dialog 主壳 + provider_list_panel/provider_detail_panel/
                             #   model_section/provider_editor_dialog/model_edit_dialog/
                             #   health_check_dialog/snapshot_checks/sync_models_dialog + workers/theme/icons/widgets/

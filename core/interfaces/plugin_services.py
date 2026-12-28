@@ -36,6 +36,8 @@ class PluginServices:
     通过 services.mcp_client 连接外部 MCP Server，
     通过 services.localization 访问多语言取词门面，
     通过 services.observability 上报插件自身健康、指标和关联上下文。
+    桌面插件可在构造或 on_plugin_loaded 期间通过 services.commands 声明保存和
+    自定义命令。无桌面后端时该字段为 None，兼容旧宿主请用 getattr 判空。
 
     用法：
 
