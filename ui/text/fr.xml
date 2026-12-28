@@ -1003,5 +1003,7 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="standard.open">Ouvrir</text>
     <text key="standard.new">Nouveau</text>
     <text key="standard.close">Fermer</text>
+    <text key="checking">Vérification des raccourcis du bureau. Attendez la fin pour appliquer vos modifications.</text>
+    <text key="partial">Réglages du bureau partiellement accessibles. Les touches système connues sont protégées. Vérifiez vos propres raccourcis.</text>
   </group>
 </texts>
