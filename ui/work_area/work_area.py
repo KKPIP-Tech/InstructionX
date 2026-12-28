@@ -27,6 +27,8 @@ class WorkArea(QObject):
     """切换页面时保留插件缓存，只回收本工作区实际接管的根控件。"""
 
     show_skills_requested = Signal()
+    unmounting = Signal()
+    mounted = Signal(object, object, int)
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
@@ -95,6 +97,7 @@ class WorkArea(QObject):
         """切走时隐藏插件页面，立即废弃错误提示和排队中的旧挂载请求。"""
         self.revision += 1
         revision = self.revision
+        self.unmounting.emit()
         # 隐藏旧页会同步执行插件的 hideEvent。若它切换了页面，新布局归新请求所有。
         while self.revision == revision and self.work_layout.count():
             widget = self.work_layout.takeAt(0).widget()

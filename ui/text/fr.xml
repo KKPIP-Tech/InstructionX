@@ -908,4 +908,11 @@ ID de corrélation : {correlation_id}]]></text>
     <text key="probe.timeout">Délai dépassé. Vérifiez le service et réessayez.</text>
     <text key="probe.unsupported">Ce service ne fournit pas de liste. Ajoutez les modèles manuellement.</text>
   </group>
+  <group name="shortcuts">
+    <text key="save">Enregistrer le travail en cours</text>
+    <text key="busy">Opération précédente en cours. En cas de blocage, vérifiez l’écriture avant de réessayer.</text>
+    <text key="success">Opération terminée.</text>
+    <text key="unchanged">Aucune modification à enregistrer.</text>
+    <text key="failed">Échec. Vérifiez l’extension et les droits d’écriture, puis réessayez.</text>
+  </group>
 </texts>

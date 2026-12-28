@@ -863,4 +863,11 @@ Correlation ID: {correlation_id}]]></text>
     <text key="probe.timeout">Request timed out. Check the service and retry.</text>
     <text key="probe.unsupported">This service does not list models. Add models manually.</text>
   </group>
+  <group name="shortcuts">
+    <text key="save">Save current work</text>
+    <text key="busy">Waiting for the previous operation. If it stalls, verify the write before retrying.</text>
+    <text key="success">Operation completed.</text>
+    <text key="unchanged">No changes to save.</text>
+    <text key="failed">Operation failed. Check the plugin and write permissions, then retry.</text>
+  </group>
 </texts>

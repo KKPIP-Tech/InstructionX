@@ -27,18 +27,21 @@ def menu_window(mocker, qtbot):
 
 
 def test_create_menus_creates_expected_menus(menu_window):
-    """顶层只有编辑，三组动作依次管理插件、即时显示和统一设置。"""
+    """顶层只有编辑，工作区操作位于插件管理、即时显示和统一设置之前。"""
     window = menu_window
     menu = window._menu_edit
     assert window.menuBar().actions() == [menu.menuAction()]
     assert menu.title() == tr("main_window", "menu.edit")
+    save = window._shortcuts.menu.save
+    assert save.isVisible() and save.text() and not save.isEnabled() and not save.shortcuts()
     assert [None if action.isSeparator() else action for action in menu.actions()] == [
+        save, None,
         window._action_plugin_manage, window._action_github_keys, window._action_github_install,
         None, window._display_actions.full_screen, window._display_actions.skills_visible,
         None, window._action_settings,
     ]
     assert all(action.isVisible() and action.isEnabled() and action.text()
-               for action in menu.actions() if not action.isSeparator())
+               for action in menu.actions() if not action.isSeparator() and action is not save)
     assert window._action_plugin_manage.shortcut().toString() == "Ctrl+P"
     assert window._action_llm_settings in window.actions()
     assert window._action_llm_settings not in menu.actions()

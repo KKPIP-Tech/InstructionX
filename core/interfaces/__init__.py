@@ -8,6 +8,10 @@ Core interfaces module
     from core.interfaces import IPlugin, IDataProvider, ITaskManager, ...
 """
 
+from .i_commands import (
+    CommandContext, CommandOwner, CommandResult, CommandStatus, IPluginCommands,
+    PendingCommand, Registration,
+)
 from .i_plugin import IPlugin
 from .i_plugin_info import IPluginInfo
 from .i_data_provider import IDataProvider, DataNamespace
@@ -18,6 +22,8 @@ from utils.i_logger import ILogger
 from .plugin_services import PluginServices
 
 __all__ = [
+    "CommandContext", "CommandOwner", "CommandResult", "CommandStatus",
+    "IPluginCommands", "PendingCommand", "Registration",
     "IPlugin",
     "IPluginInfo",
     "IDataProvider",

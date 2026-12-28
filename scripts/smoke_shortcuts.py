@@ -11,13 +11,14 @@ from unittest.mock import MagicMock, patch
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import ui.uikit_bootstrap  # noqa: E402, F401
 from core.commands import builtins
+from core.interfaces import CommandContext, CommandResult, CommandStatus
 from ui.main_window import InstructionXMainWindow
 from ui.shortcuts.codec import to_qt
 from ui.uikit_theme import apply_uikit_theme
@@ -76,7 +77,8 @@ def check_window(window: InstructionXMainWindow) -> None:
     for command_id, command in catalog.commands.items():
         action = actions[command_id]
         assert window.actions().count(action) == 1
-        assert action.shortcuts() == list(map(to_qt, command.defaults))
+        expected = () if command_id == builtins.SAVE else command.defaults
+        assert action.shortcuts() == list(map(to_qt, expected))
         assert not action.autoRepeat()
     for fullscreen in (False, True):
         assert window.isFullScreen() == fullscreen
@@ -93,6 +95,47 @@ def check_window(window: InstructionXMainWindow) -> None:
     print("PASS T01")
 
 
+class SavePage:
+    """不缓存根的假插件。用调用计数验证按键、菜单和完全解绑。"""
+
+    plugin_id = "local-smoke"
+    plugin_name = "临时工作区"
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.roots = 0
+
+    def get_widget(self, parent: QWidget) -> QLineEdit:
+        """模拟无缓存的插件入口，返回新输入框。"""
+        self.roots += 1
+        self.editor = QLineEdit(parent)
+        return self.editor
+
+    def save(self, context: CommandContext) -> CommandResult:
+        """证明处理器拿到当前输入框，不重新创建根。"""
+        assert context.root is self.editor
+        self.calls += 1
+        return CommandResult(CommandStatus.NO_CHANGES)
+
+
+def check_save(window: InstructionXMainWindow) -> None:
+    """验证只向已挂载目标派发，切页后宿主立即交还标准键。"""
+    host = window._shortcuts
+    page = SavePage()
+    with host.registry.loading(page.plugin_id) as batch:
+        batch.commands.provide_save(page.save)
+        batch.publish(page)
+    assert not host.menu.save.shortcuts()
+    window._on_skill_clicked(page)
+    press_once(page.editor, host.menu.save)
+    host.menu.save.trigger()
+    assert page.calls == 2 and page.roots == 1
+    window.work_area.clear()
+    assert not host.menu.save.isEnabled() and not host.menu.save.shortcuts()
+    host.registry.clear()
+    print("PASS workspace.save")
+
+
 def main() -> None:
     """使用真实桌面会话和隔离工作目录执行无网验证，异常时返回非零退出码。"""
     temp = ROOT / "temp"
@@ -105,6 +148,7 @@ def main() -> None:
             apply_uikit_theme(app)
             with isolated_window() as window:
                 check_window(window)
+                check_save(window)
         finally:
             os.chdir(original)
 

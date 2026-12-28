@@ -7,6 +7,7 @@ PROVIDERS = "app.settings.providers"
 FULL_SCREEN = "window.fullscreen.toggle"
 SKILLS_PANEL = "window.skills.toggle"
 SETTINGS = "app.settings.open"
+SAVE = "workspace.save"
 
 DEFAULTS = {
     MANAGE_PLUGINS: ("Ctrl+P",),
@@ -17,4 +18,4 @@ DEFAULTS = {
     SKILLS_PANEL: ("F12",),
     SETTINGS: (),
 }
-FIXED = frozenset((FULL_SCREEN, SKILLS_PANEL))
+FIXED = frozenset((FULL_SCREEN, SKILLS_PANEL, SAVE))

@@ -38,6 +38,7 @@ from ui.work_area.work_area import WorkArea
 from ui.title_bar import CustomTitleBar
 from ui.window_display import WindowDisplayActions
 from ui.shortcuts.actions import WindowActions
+from ui.shortcuts.service import ShortcutService
 from core.commands import builtins
 from ui.tray import TrayIconManager
 from ui.dialog.close_confirm_dialog import CloseChoice, CloseConfirmDialog
@@ -242,6 +243,7 @@ class InstructionXMainWindow(QMainWindow):
 
         # 创建菜单栏并移到标题栏
         self._window_actions = WindowActions(self)
+        self._shortcuts = ShortcutService(self._window_actions)
         self._display_actions = WindowDisplayActions(self, self._title_bar, self._container_layout)
         self._settings_dialog: Optional[SettingsDialog] = None
         self._create_menus()
@@ -444,6 +446,7 @@ class InstructionXMainWindow(QMainWindow):
         self._title_bar.set_menu_bar(menu_bar)
         self._create_edit_menu(menu_bar)
         self._attach_window_actions()
+        self._shortcuts.attach(self._menu_edit)
         self._retranslate_ui()
 
     def _create_edit_menu(self, menu_bar: QMenuBar) -> None:
@@ -493,15 +496,10 @@ class InstructionXMainWindow(QMainWindow):
             tr("main_window", "menu.edit.install_from_github.status_tip"))
         self._action_llm_settings.setText(tr("settings", "providers"))
         self._display_actions.retranslate_ui()
+        self._shortcuts.retranslate()
 
     def _create_main_layout(self) -> None:
-        """
-        创建主布局
-
-        初始化插件管理器，加载插件，创建技能面板和工作区。
-        """
-
-        # 创建内容布局（用于技能面板和工作区）
+        """先注入桌面命令服务并加载插件，再创建技能面板与可执行命令的工作区。"""
         content_layout = QVBoxLayout()
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(5)
@@ -509,6 +507,7 @@ class InstructionXMainWindow(QMainWindow):
 
         # 初始化插件管理器
         self.plugin_manager = PluginManager()
+        self.plugin_manager.bind_command_backend(self._shortcuts.registry)
         self.plugin_manager.load_plugins()
 
         # 应用自定义插件顺序
@@ -524,6 +523,7 @@ class InstructionXMainWindow(QMainWindow):
 
         # 创建工作区（可伸缩）
         self.work_area = WorkArea(self._container)
+        self._shortcuts.mount.watch(self.work_area)
         content_layout.addWidget(self.work_area.get_widget(), stretch=1)
         self._display_actions.skills_visible.toggled.connect(self.work_area.set_skills_visible)
         self.work_area.show_skills_requested.connect(self._display_actions.skills_visible.trigger)
@@ -555,8 +555,9 @@ class InstructionXMainWindow(QMainWindow):
             if not area.is_current(request) or self._quit_requested:
                 return
             area.add_widget(root)
-            if area.is_current(request):
+            if area.is_current(request) and not self._quit_requested:
                 self._active_plugin = plugin
+                area.mounted.emit(plugin, root, request.revision)
         except Exception as exc:
             plugin_id = getattr(plugin, "plugin_id", None) or type(plugin).__name__
             self._logger.error(get_name(), f"插件 {plugin_id} 界面加载失败: {sanitize_text(exc)}")
@@ -1108,6 +1109,7 @@ class InstructionXMainWindow(QMainWindow):
         """收到应用退出通知后阻止关窗确认和再次请求 quit，停止接收新操作。"""
         self._force_quit = True
         self._quit_requested = True
+        self._shortcuts.close()
         self.setEnabled(False)
 
     def _quit_application(self) -> None:
@@ -1134,6 +1136,7 @@ class InstructionXMainWindow(QMainWindow):
         if self._quit_requested:
             return
         self._quit_requested = True
+        self._shortcuts.close()
         app = QApplication.instance()
         if app is None:
             return
